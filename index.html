@@ -3,413 +3,578 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>ระบบตรวจเช็กพัสดุ DHL (OCR & Real-time)</title>
+    <title>สแกนพัสดุ DHL - ซิงค์เรียลไทม์</title>
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
-    <!-- Tesseract.js สำหรับอ่านข้อความจากรูปภาพ (OCR) -->
+    <!-- Google Fonts: Prompt & Sarabun สำหรับภาษาไทยที่อ่านง่าย สบายตา -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Tesseract.js สำหรับ OCR อ่านข้อความจากรูปภาพ -->
     <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
-    <!-- Google Fonts: Noto Sans Thai และ Prompt รองรับทั้ง iOS และ Android -->
-    <link rel="preconnect" href="https://googleapis.com">
-<link rel="preconnect" href="https://gstatic.com" crossorigin>
-<link href="https://googleapis.com" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
 
-    
     <style>
-        html, body, input, textarea, button, select * {
-  font-family: 'Sarabun', sans-serif !important;
-}
-
         body {
-            background-color: #f4f6f9;
-            color: #1e293b;
+            font-family: 'Prompt', -apple-system, BlinkMacSystemFont, sans-serif;
             -webkit-tap-highlight-color: transparent;
+            background-color: #f8fafc;
         }
 
-        /* แอนิเมชันแมวดำวิ่ง */
-        @keyframes catRun {
-            0%, 100% { transform: translateY(0px) rotate(0deg); }
-            25% { transform: translateY(-10px) rotate(-6deg); }
-            50% { transform: translateY(0px) rotate(0deg); }
-            75% { transform: translateY(-8px) rotate(6deg); }
+        /* แอนิเมชันแมวดำกำลังวิ่ง */
+        @keyframes catBounce {
+            0%, 100% { transform: translateY(0) rotate(0deg); }
+            25% { transform: translateY(-12px) rotate(-4deg); }
+            50% { transform: translateY(0) rotate(2deg); }
+            75% { transform: translateY(-8px) rotate(-2deg); }
         }
-        @keyframes roadMove {
-            0% { stroke-dashoffset: 40; }
-            100% { stroke-dashoffset: 0; }
+        @keyframes legFront {
+            0%, 100% { transform: rotate(-35deg); }
+            50% { transform: rotate(35deg); }
         }
-        .animate-cat-run {
-            animation: catRun 0.6s infinite ease-in-out;
+        @keyframes legBack {
+            0%, 100% { transform: rotate(35deg); }
+            50% { transform: rotate(-35deg); }
+        }
+        @keyframes tailWag {
+            0%, 100% { transform: rotate(-15deg); }
+            50% { transform: rotate(25deg); }
+        }
+        @keyframes groundMove {
+            0% { transform: translateX(0); }
+            100% { transform: translateX(-48px); }
+        }
+
+        .cat-body-anim {
+            animation: catBounce 0.55s infinite ease-in-out;
             transform-origin: center;
         }
-        .animate-road {
-            stroke-dasharray: 10 10;
-            animation: roadMove 0.5s infinite linear;
+        .cat-leg-front {
+            animation: legFront 0.35s infinite ease-in-out alternate;
+            transform-origin: 72px 58px;
+        }
+        .cat-leg-back {
+            animation: legBack 0.35s infinite ease-in-out alternate;
+            transform-origin: 36px 58px;
+        }
+        .cat-tail {
+            animation: tailWag 0.45s infinite ease-in-out alternate;
+            transform-origin: 26px 46px;
+        }
+        .ground-track {
+            animation: groundMove 0.4s infinite linear;
         }
 
-        /* Custom Checkbox ขนาดใหญ่กดง่าย */
-        .custom-checkbox {
+        /* Custom Checkbox ขนาดใหญ่พิเศษสำหรับทัชสกรีน */
+        .big-checkbox {
             appearance: none;
             -webkit-appearance: none;
-            width: 34px;
-            height: 34px;
+            width: 38px;
+            height: 38px;
+            min-width: 38px;
             border: 3px solid #cbd5e1;
-            border-radius: 10px;
+            border-radius: 12px;
             background-color: #ffffff;
             cursor: pointer;
             display: inline-flex;
             align-items: center;
             justify-content: center;
-            transition: all 0.2s ease;
-            flex-shrink: 0;
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
         }
-        .custom-checkbox:checked {
-            background-color: #16a34a; /* สีเขียวชัดเจน */
+        .big-checkbox:checked {
+            background-color: #16a34a;
             border-color: #16a34a;
+            transform: scale(1.05);
         }
-        .custom-checkbox:checked::after {
+        .big-checkbox:checked::after {
             content: '';
-            width: 10px;
-            height: 18px;
+            width: 11px;
+            height: 20px;
             border: solid white;
             border-width: 0 4px 4px 0;
-            transform: rotate(45deg);
-            margin-bottom: 3px;
+            transform: rotate(45deg) translate(-1px, -2px);
         }
 
-        /* ปรับแต่ง Scrollbar */
-        ::-webkit-scrollbar {
-            width: 6px;
-        }
-        ::-webkit-scrollbar-track {
-            background: #f1f5f9;
-        }
-        ::-webkit-scrollbar-thumb {
-            background: #cbd5e1;
-            border-radius: 10px;
+        /* Safe area padding สำหรับ iPhone รุ่นใหม่ */
+        .pb-safe {
+            padding-bottom: max(1.25rem, env(safe-area-inset-bottom));
         }
     </style>
 </head>
-<body class="min-h-screen flex flex-col pb-24">
+<body class="text-slate-800 antialiased select-none sm:select-auto">
 
-    <!-- ==================== 1. หน้าจอโหลดข้อมูล (แอนิเมชันแมวดำวิ่ง) ==================== -->
-    <div id="loading-screen" class="fixed inset-0 bg-slate-50 z-50 flex flex-col items-center justify-center p-6 transition-opacity duration-300">
-        <div class="relative w-36 h-36 flex flex-col items-center justify-center">
+    <!-- ==================== หน้าจอโหลดข้อมูล (Loading Screen) ==================== -->
+    <div id="loading-screen" class="fixed inset-0 z-50 bg-amber-50 flex flex-col items-center justify-center p-6 transition-opacity duration-300">
+        <div class="w-44 h-36 flex flex-col items-center justify-center relative overflow-hidden">
             <!-- SVG แมวดำกำลังวิ่ง -->
-            <svg class="w-28 h-28 animate-cat-run" viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg">
-                <!-- หางแมว -->
-                <path d="M22 68C10 60 8 42 18 35" stroke="#1e293b" stroke-width="7" stroke-linecap="round"/>
-                <!-- ลำตัว -->
-                <ellipse cx="55" cy="68" rx="28" ry="16" fill="#1e293b"/>
-                <!-- ขาหลัง -->
-                <path d="M35 78L22 95" stroke="#1e293b" stroke-width="7" stroke-linecap="round"/>
-                <path d="M45 80L38 98" stroke="#1e293b" stroke-width="7" stroke-linecap="round"/>
-                <!-- ขาหน้า -->
-                <path d="M72 78L88 94" stroke="#1e293b" stroke-width="7" stroke-linecap="round"/>
-                <path d="M78 74L96 86" stroke="#1e293b" stroke-width="7" stroke-linecap="round"/>
-                <!-- หัวแมว -->
-                <circle cx="84" cy="48" r="17" fill="#1e293b"/>
-                <!-- หูซ้าย-ขวา -->
-                <path d="M71 36L73 20L83 32Z" fill="#1e293b"/>
-                <path d="M86 32L96 20L98 36Z" fill="#1e293b"/>
-                <!-- ตาแมวสีเหลืองสดใส -->
-                <circle cx="91" cy="46" r="3" fill="#facc15"/>
-                <circle cx="92" cy="46" r="1.2" fill="#000"/>
-                <!-- จมูกชมพู -->
-                <circle cx="99" cy="50" r="2" fill="#f472b6"/>
-                <!-- หนวด -->
-                <path d="M96 53L108 51M96 55L107 57" stroke="#64748b" stroke-width="1.5" stroke-linecap="round"/>
-            </svg>
-            <!-- เส้นพื้นถนนวิ่งผ่าน -->
-            <svg class="w-32 h-4 -mt-2" viewBox="0 0 120 10">
-                <line x1="0" y1="5" x2="120" y2="5" stroke="#94a3b8" stroke-width="3" stroke-linecap="round" class="animate-road"/>
+            <svg viewBox="0 0 120 90" class="w-36 h-28 overflow-visible">
+                <!-- เงาใต้ตัวแมว -->
+                <ellipse cx="56" cy="76" rx="26" ry="5" fill="#d97706" opacity="0.25" />
+                
+                <g class="cat-body-anim">
+                    <!-- หางแมว -->
+                    <path d="M 26 46 Q 8 34 14 18" stroke="#1e293b" stroke-width="6" stroke-linecap="round" fill="none" class="cat-tail"/>
+                    <!-- ขาหลัง (ข้างไกล) -->
+                    <line x1="36" y1="56" x2="28" y2="72" stroke="#334155" stroke-width="5.5" stroke-linecap="round" class="cat-leg-front"/>
+                    <!-- ขาหน้า (ข้างไกล) -->
+                    <line x1="72" y1="56" x2="80" y2="72" stroke="#334155" stroke-width="5.5" stroke-linecap="round" class="cat-leg-back"/>
+                    
+                    <!-- ลำตัวแมวดำ -->
+                    <rect x="24" y="38" width="56" height="24" rx="12" fill="#0f172a" />
+                    
+                    <!-- หัวแมว -->
+                    <circle cx="80" cy="36" r="15" fill="#0f172a" />
+                    <!-- หูซ้าย-ขวา -->
+                    <polygon points="69,25 73,12 80,22" fill="#0f172a" />
+                    <polygon points="81,22 88,12 91,25" fill="#0f172a" />
+                    <!-- ดวงตาสีเหลืองสดใส -->
+                    <circle cx="85" cy="34" r="2.6" fill="#facc15" />
+                    <circle cx="92" cy="34" r="2.2" fill="#facc15" />
+                    <!-- จมูกชมพู -->
+                    <circle cx="94" cy="38" r="1.5" fill="#fb7185" />
+                    <!-- ปลอกคอสีแดง DHL -->
+                    <path d="M 68 44 Q 76 49 84 44" stroke="#dc2626" stroke-width="3.5" stroke-linecap="round" fill="none" />
+
+                    <!-- ขาหลัง (ข้างใกล้) -->
+                    <line x1="36" y1="58" x2="44" y2="74" stroke="#0f172a" stroke-width="6" stroke-linecap="round" class="cat-leg-back"/>
+                    <!-- ขาหน้า (ข้างใกล้) -->
+                    <line x1="72" y1="58" x2="64" y2="74" stroke="#0f172a" stroke-width="6" stroke-linecap="round" class="cat-leg-front"/>
+                </g>
+
+                <!-- เส้นพื้นถนนวิ่งผ่าน -->
+                <g class="ground-track" stroke="#f59e0b" stroke-width="3" stroke-linecap="round" opacity="0.6">
+                    <line x1="10" y1="80" x2="30" y2="80" />
+                    <line x1="58" y1="80" x2="78" y2="80" />
+                    <line x1="106" y1="80" x2="126" y2="80" />
+                </g>
             </svg>
         </div>
-        <h2 class="text-2xl font-bold text-slate-800 mt-4 tracking-wide">กำลังโหลดข้อมูล...</h2>
-        <p class="text-slate-500 text-base mt-1">กำลังซิงก์รายการพัสดุของคุณ</p>
+        <h2 class="text-2xl font-bold text-slate-900 mt-2 tracking-wide">กำลังโหลดข้อมูล...</h2>
+        <p class="text-base text-slate-600 mt-1">กำลังเชื่อมต่อรายการพัสดุแบบเรียลไทม์</p>
     </div>
 
-    <!-- ==================== 2. แถบแจ้งเตือนโหมดตัวอย่าง ==================== -->
-    <div id="demo-banner" class="hidden bg-amber-300 border-b-2 border-amber-400 px-4 py-3.5 shadow-sm sticky top-0 z-30">
-        <div class="max-w-2xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3">
-            <div class="flex items-center gap-2.5 text-amber-950 font-semibold text-base sm:text-lg text-center sm:text-left">
-                <span class="text-2xl">⚠️</span>
-                <span>นี่คือข้อมูลตัวอย่าง ยังไม่ใช่ข้อมูลของคุณ</span>
-            </div>
-            <button onclick="startMyRealMode()" class="w-full sm:w-auto bg-slate-900 hover:bg-slate-800 active:scale-95 text-white font-bold text-lg px-6 py-2.5 rounded-xl shadow-md transition-all cursor-pointer">
-                เริ่มใช้งานของฉัน
-            </button>
-        </div>
-    </div>
-
-    <!-- ==================== 3. ส่วนหัวแอปพลิเคชัน (Header) ==================== -->
-    <header class="bg-white border-b border-slate-200 px-4 py-4 shadow-xs">
-        <div class="max-w-2xl mx-auto flex items-center justify-between">
-            <div class="flex items-center gap-3">
-                <div class="bg-amber-400 text-red-700 font-black px-3 py-1.5 rounded-xl text-xl tracking-tighter shadow-xs border border-amber-500/30">
-                    DHL
-                </div>
-                <div>
-                    <h1 class="text-xl font-bold text-slate-800 leading-tight">เช็กพัสดุจากรูปภาพ</h1>
-                    <div class="flex items-center gap-1.5 text-xs font-medium text-emerald-600" id="sync-status">
-                        <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                        <span>ซิงก์ข้อมูลเรียลไทม์พร้อมใช้งาน</span>
+    <!-- ==================== แอปพลิเคชันหลัก ==================== -->
+    <div id="app-container" class="min-h-screen flex flex-col max-w-2xl mx-auto bg-white shadow-sm">
+        
+        <!-- แถบแจ้งเตือนโหมดตัวอย่าง (แสดงเมื่อเปิดครั้งแรกหรือเลือกดูตัวอย่าง) -->
+        <div id="demo-banner" class="hidden bg-amber-300 border-b-2 border-amber-400 px-4 py-3.5 shadow-sm sticky top-0 z-30">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div class="flex items-start sm:items-center gap-2.5">
+                    <span class="text-2xl leading-none">⚠️</span>
+                    <div>
+                        <p class="text-lg font-extrabold text-amber-950 leading-tight">
+                            นี่คือข้อมูลตัวอย่าง ยังไม่ใช่ข้อมูลของคุณ
+                        </p>
+                        <p class="text-sm text-amber-900 font-medium mt-0.5">
+                            ทดลองติ๊กเช็กหรือดูรูปแบบการแสดงผลได้ทันที
+                        </p>
                     </div>
                 </div>
-            </div>
-            
-            <!-- ปุ่มเปิดหน้าตั้งค่า -->
-            <button onclick="openSettingsModal()" class="p-3 bg-slate-100 hover:bg-slate-200 active:scale-95 text-slate-700 rounded-xl transition-all" aria-label="ตั้งค่า">
-                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"></path>
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path>
-                </svg>
-            </button>
-        </div>
-    </header>
-
-    <!-- ==================== 4. เนื้อหาหลัก (Main Content) ==================== -->
-    <main class="flex-1 max-w-2xl w-full mx-auto px-4 pt-5 space-y-5">
-
-        <!-- ปุ่มอัปโหลดรูปภาพขนาดใหญ่ (รองรับหลายรูป + ถ่ายรูปบน iPhone/Android) -->
-        <div class="bg-white p-4 rounded-2xl shadow-xs border border-slate-200">
-            <label for="image-upload" class="flex flex-col items-center justify-center w-full py-5 px-4 bg-blue-50 hover:bg-blue-100/80 active:bg-blue-100 border-2 border-dashed border-blue-400 rounded-xl cursor-pointer transition-all">
-                <div class="bg-blue-600 text-white p-3 rounded-full shadow-sm mb-2">
-                    <svg class="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"></path>
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"></path>
-                    </svg>
-                </div>
-                <span class="text-lg font-bold text-blue-900">เลือกรูปภาพ / ถ่ายรูปใบปะหน้า</span>
-                <span class="text-sm text-blue-700 mt-0.5 text-center">เลือกได้หลายรูปพร้อมกัน ระบบจะดึงรหัส 6 หลักท้ายให้อัตโนมัติ</span>
-            </label>
-            <input id="image-upload" type="file" accept="image/*" multiple class="hidden" onchange="handleImageUpload(event)">
-            
-            <!-- แถบแสดงความคืบหน้าขณะประมวลผล OCR -->
-            <div id="ocr-progress-box" class="hidden mt-4 bg-slate-50 p-4 rounded-xl border border-slate-200">
-                <div class="flex items-center justify-between text-base font-semibold text-slate-700 mb-2">
-                    <span id="ocr-status-text">กำลังอ่านข้อมูลจากรูปภาพ...</span>
-                    <span id="ocr-percent" class="text-blue-600 font-bold">0%</span>
-                </div>
-                <div class="w-full bg-slate-200 rounded-full h-3 overflow-hidden">
-                    <div id="ocr-progress-bar" class="bg-blue-600 h-3 rounded-full transition-all duration-300" style="width: 0%"></div>
-                </div>
-            </div>
-        </div>
-
-        <!-- ช่องค้นหาและสรุปจำนวนรายการ -->
-        <div class="space-y-3">
-            <div class="relative">
-                <input type="text" id="search-input" oninput="renderList()" placeholder="ค้นหาเลข 6 หลัก, ตัวย่อ (RD, CM, UC, BA) หรือชื่อที่อยู่..." 
-                    class="w-full bg-white text-lg text-slate-800 placeholder-slate-400 pl-12 pr-10 py-3.5 rounded-2xl border border-slate-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none shadow-xs">
-                <svg class="w-6 h-6 text-slate-400 absolute left-4 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path>
-                </svg>
-                <button id="clear-search-btn" onclick="clearSearch()" class="hidden absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1">
-                    ✕
+                <button id="start-real-btn" class="w-full sm:w-auto bg-red-600 hover:bg-red-700 active:scale-95 text-white font-bold text-lg px-5 py-3 rounded-xl shadow-md transition flex items-center justify-center gap-2 shrink-0">
+                    <span>เริ่มใช้งานของฉัน</span>
+                    <i data-lucide="arrow-right" class="w-5 h-5"></i>
                 </button>
             </div>
+        </div>
 
-            <!-- แถบสถิติย่อ -->
-            <div class="flex items-center justify-between px-1 text-sm font-medium text-slate-600">
-                <span>ทั้งหมด <strong id="total-count" class="text-slate-900 text-base">0</strong> รายการ</span>
-                <span>ตรวจแล้ว <strong id="checked-count" class="text-emerald-600 text-base">0</strong> รายการ</span>
+        <!-- ส่วนหัว (Header) -->
+        <header class="bg-yellow-400 text-slate-900 px-4 pt-4 pb-4 shadow-sm border-b border-yellow-500/30">
+            <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2.5">
+                    <div class="bg-red-600 text-yellow-300 font-black italic text-xl px-2.5 py-1 rounded-lg tracking-tighter shadow-sm">
+                        DHL
+                    </div>
+                    <div>
+                        <h1 class="text-xl sm:text-2xl font-extrabold text-slate-900 leading-none">เช็กพัสดุสแกนภาพ</h1>
+                        <div class="flex items-center gap-1.5 mt-1">
+                            <span id="sync-dot" class="w-2.5 h-2.5 rounded-full bg-green-600 animate-pulse"></span>
+                            <span id="sync-status-text" class="text-xs sm:text-sm font-semibold text-slate-800">ซิงค์ออนไลน์พร้อมใช้งาน</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="flex items-center gap-2">
+                    <!-- ปุ่มแชร์ลิงก์ -->
+                    <button id="share-btn" title="แชร์ลิงก์ซิงค์เครื่องอื่น" class="p-3 bg-white/90 hover:bg-white active:scale-95 text-slate-900 rounded-xl shadow-sm transition flex items-center gap-1.5 font-bold text-sm">
+                        <i data-lucide="share-2" class="w-5 h-5 text-red-600"></i>
+                        <span class="hidden sm:inline">แชร์ลิงก์</span>
+                    </button>
+                    <!-- ปุ่มตั้งค่า -->
+                    <button id="settings-btn" title="ตั้งค่า" class="p-3 bg-white/90 hover:bg-white active:scale-95 text-slate-900 rounded-xl shadow-sm transition flex items-center gap-1.5 font-bold text-sm">
+                        <i data-lucide="settings" class="w-5 h-5 text-slate-800"></i>
+                        <span class="hidden sm:inline">ตั้งค่า</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- ช่องค้นหาขนาดใหญ่ -->
+            <div class="mt-3.5 relative">
+                <i data-lucide="search" class="w-6 h-6 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+                <input 
+                    type="text" 
+                    id="search-input" 
+                    placeholder="ค้นหาเลข 5 หลัก, RD/CM/UC/BA หรือชื่อลูกค้า..." 
+                    class="w-full pl-12 pr-11 py-3.5 bg-white text-slate-900 placeholder-slate-400 text-lg font-medium rounded-2xl border-2 border-transparent focus:border-red-600 focus:outline-none shadow-sm"
+                >
+                <button id="clear-search-btn" class="hidden absolute right-3 top-1/2 -translate-y-1/2 p-1.5 text-slate-400 hover:text-slate-700">
+                    <i data-lucide="x-circle" class="w-6 h-6"></i>
+                </button>
+            </div>
+        </header>
+
+        <!-- แถบสรุปจำนวนรายการ -->
+        <div id="stats-bar" class="px-4 py-2.5 bg-slate-100 border-b border-slate-200 flex items-center justify-between text-base font-semibold text-slate-700">
+            <div>
+                ทั้งหมด <span id="total-count" class="text-slate-900 font-extrabold text-lg">0</span> รายการ
+            </div>
+            <div class="flex items-center gap-3">
+                <span class="text-green-700">เสร็จแล้ว <strong id="checked-count" class="text-lg">0</strong></span>
+                <span class="text-slate-300">|</span>
+                <span class="text-amber-700">ค้าง <strong id="unchecked-count" class="text-lg">0</strong></span>
             </div>
         </div>
 
-        <!-- รายการพัสดุ (แสดงผลทีละชุด) -->
-        <div id="parcel-list" class="space-y-3.5">
-            <!-- รายการจะถูกสร้างด้วย JavaScript -->
+        <!-- แถบแสดงสถานะกำลังประมวลผล OCR -->
+        <div id="ocr-progress-box" class="hidden bg-blue-50 border-b-2 border-blue-200 px-4 py-4">
+            <div class="flex items-center justify-between mb-2">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-6 h-6 border-3 border-blue-600 border-t-transparent rounded-full animate-spin"></div>
+                    <span id="ocr-status-title" class="text-lg font-bold text-blue-950">กำลังอ่านข้อมูลจากรูปภาพ...</span>
+                </div>
+                <span id="ocr-counter" class="text-base font-extrabold text-blue-700 bg-blue-100 px-3 py-0.5 rounded-full">1/1</span>
+            </div>
+            <div class="w-full bg-blue-200 rounded-full h-3 overflow-hidden">
+                <div id="ocr-progress-bar" class="bg-blue-600 h-3 rounded-full transition-all duration-300" style="width: 15%"></div>
+            </div>
+            <p id="ocr-sub-status" class="text-sm text-blue-800 mt-1.5">กำลังสแกนหา DHL Parcel ID และ Pickup Customer...</p>
         </div>
 
-        <!-- หน้าจอว่างเปล่าเมื่อยังไม่มีข้อมูล (Empty State) -->
-        <div id="empty-state" class="hidden bg-white rounded-2xl p-8 text-center border border-slate-200 shadow-xs space-y-4">
-            <div class="w-20 h-20 bg-slate-100 text-slate-400 rounded-full flex items-center justify-center mx-auto text-4xl">
-                📦
+        <!-- พื้นที่แสดงรายการพัสดุ -->
+        <main id="parcel-list-container" class="flex-1 p-4 space-y-3.5 pb-32">
+            <!-- รายการการ์ดพัสดุจะถูก Render ที่นี่ -->
+        </main>
+
+        <!-- หน้าจอว่างเปล่า (เมื่อเริ่มใช้งานจริงและยังไม่มีข้อมูล) -->
+        <div id="empty-state" class="hidden flex-1 flex flex-col items-center justify-center text-center px-6 py-12 pb-32">
+            <div class="w-24 h-24 bg-yellow-100 text-yellow-600 rounded-3xl flex items-center justify-center mb-5 shadow-inner">
+                <i data-lucide="camera" class="w-12 h-12"></i>
             </div>
-            <h3 class="text-xl font-bold text-slate-800">ยังไม่มีรายการพัสดุ</h3>
-            <p class="text-base text-slate-600 leading-relaxed">
-                เริ่มต้นใช้งานง่ายๆ เพียงกดปุ่มสีฟ้าด้านบน <br>
-                <strong>"เลือกรูปภาพ / ถ่ายรูปใบปะหน้า"</strong> <br>
-                ระบบจะดึงรหัส 6 หลักสุดท้าย สถานะ และชื่อ-ที่อยู่ให้อัตโนมัติทันที
+            <h3 class="text-2xl font-extrabold text-slate-900">ยังไม่มีรายการพัสดุของคุณ</h3>
+            <p class="text-lg text-slate-600 mt-2 max-w-md leading-relaxed">
+                กดปุ่ม <strong class="text-red-600">"อัปโหลดรูปภาพ / ถ่ายรูป"</strong> ด้านล่าง เพื่อเลือกภาพใบปะหน้า DHL ระบบจะดึงเลข 5 หลักสุดท้ายและชื่อลูกค้าให้อัตโนมัติ
             </p>
+            <div class="mt-6 bg-slate-100 rounded-2xl p-4 text-left text-base text-slate-700 space-y-2 w-full max-w-md border border-slate-200">
+                <p class="font-bold text-slate-900">💡 เคล็ดลับการใช้งาน:</p>
+                <p>• เลือกอัปโหลดพร้อมกันทีละหลายรูปได้</p>
+                <p>• ติ๊กถูกหน้ากล่องแล้ว เครื่องอื่นที่เปิดลิงก์เดียวกันจะอัปเดตทันที</p>
+            </div>
         </div>
 
-    </main>
-
-    <!-- ==================== 5. Modal แก้ไขข้อมูลรายการ ==================== -->
-    <div id="edit-modal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-40 flex items-center justify-center p-4">
-        <div class="bg-white w-full max-w-md rounded-2xl p-6 shadow-xl space-y-4">
-            <h3 class="text-xl font-bold text-slate-800">แก้ไขข้อมูลพัสดุ</h3>
-            <input type="hidden" id="edit-item-id">
-            
-            <div>
-                <label class="block text-sm font-semibold text-slate-700 mb-1">เลข 6 หลักสุดท้าย + ตัวย่อสถานะ (ถ้ามี)</label>
-                <input type="text" id="edit-parcel-code" class="w-full text-xl font-bold text-slate-900 bg-slate-50 border border-slate-300 rounded-xl px-4 py-3 focus:border-blue-500 outline-none" placeholder="เช่น 849201 RD">
-                <p class="text-xs text-slate-500 mt-1">ตัวย่อ: RD = Refused Delivery, CM = Customer moved, UC = Uncontactable, BA = Bad address</p>
-            </div>
-
-            <div>
-                <label class="block text-sm font-semibold text-slate-700 mb-1">ชื่อและที่อยู่ (Names and Addresses)</label>
-                <textarea id="edit-address" rows="4" class="w-full text-base text-slate-800 bg-slate-50 border border-slate-300 rounded-xl p-3.5 focus:border-blue-500 outline-none" placeholder="ระบุชื่อผู้รับและที่อยู่..."></textarea>
-            </div>
-
-            <div class="flex gap-3 pt-2">
-                <button onclick="closeEditModal()" class="flex-1 py-3 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-base rounded-xl transition-all">
-                    ยกเลิก
+        <!-- แถบปุ่มควบคุมด้านล่าง (Fixed Bottom Action Bar) -->
+        <div class="fixed bottom-0 left-0 right-0 z-20 bg-white/95 backdrop-blur-md border-t border-slate-200 px-4 pt-3 pb-safe shadow-[0_-4px_20px_rgba(0,0,0,0.06)]">
+            <div class="max-w-2xl mx-auto flex items-center gap-2.5">
+                <!-- Input ซ่อนสำหรับเลือกรูปภาพหลายรูป / ถ่ายรูปบน iPhone & Android -->
+                <input 
+                    type="file" 
+                    id="image-upload-input" 
+                    accept="image/*" 
+                    multiple 
+                    class="hidden"
+                >
+                
+                <!-- ปุ่มหลัก: อัปโหลดรูปภาพ / ถ่ายรูป -->
+                <button id="upload-trigger-btn" class="flex-1 bg-red-600 hover:bg-red-700 active:scale-[0.98] text-white font-extrabold text-lg sm:text-xl py-4 px-5 rounded-2xl shadow-lg shadow-red-600/25 transition flex items-center justify-center gap-3">
+                    <i data-lucide="image-plus" class="w-7 h-7 shrink-0"></i>
+                    <span>อัปโหลดรูปภาพ / ถ่ายรูป</span>
                 </button>
-                <button onclick="saveEditedItem()" class="flex-1 py-3 bg-blue-600 hover:bg-blue-700 text-white font-bold text-base rounded-xl shadow-sm transition-all">
-                    บันทึกการแก้ไข
+
+                <!-- ปุ่มเสริม: เพิ่มรายการด้วยตนเอง -->
+                <button id="manual-add-btn" title="พิมพ์เพิ่มเอง" class="bg-slate-100 hover:bg-slate-200 active:scale-95 text-slate-800 font-bold p-4 rounded-2xl border border-slate-300 transition flex items-center justify-center shrink-0">
+                    <i data-lucide="plus" class="w-7 h-7"></i>
                 </button>
             </div>
         </div>
     </div>
 
-    <!-- ==================== 6. Modal หน้าตั้งค่า ==================== -->
-    <div id="settings-modal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-40 flex items-center justify-center p-4">
-        <div class="bg-white w-full max-w-md rounded-2xl p-6 shadow-xl space-y-5">
-            <div class="flex items-center justify-between border-b border-slate-100 pb-3">
-                <h3 class="text-xl font-bold text-slate-800">ตั้งค่าระบบ</h3>
-                <button onclick="closeSettingsModal()" class="text-slate-400 hover:text-slate-700 text-2xl leading-none">&times;</button>
+    <!-- ==================== MODAL: แก้ไข / เพิ่มรายการ ==================== -->
+    <div id="edit-modal" class="hidden fixed inset-0 z-40 bg-slate-900/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+        <div class="bg-white w-full max-w-lg rounded-t-3xl sm:rounded-3xl p-6 shadow-2xl animate-in slide-in-from-bottom duration-200">
+            <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+                <h3 id="edit-modal-title" class="text-2xl font-extrabold text-slate-900">แก้ไขข้อมูลพัสดุ</h3>
+                <button id="close-edit-modal" class="p-2 text-slate-400 hover:text-slate-700 rounded-xl bg-slate-100">
+                    <i data-lucide="x" class="w-6 h-6"></i>
+                </button>
             </div>
 
-            <div class="space-y-3">
+            <form id="edit-form" class="mt-4 space-y-4">
+                <input type="hidden" id="edit-item-id">
+                
+                <!-- เลข Parcel ID 5 หลัก -->
+                <div>
+                    <label class="block text-base font-bold text-slate-700 mb-1.5">เลข DHL Parcel ID (5 หลักสุดท้าย) *</label>
+                    <input 
+                        type="text" 
+                        id="edit-parcel-id" 
+                        maxlength="10"
+                        required
+                        placeholder="เช่น 84920"
+                        class="w-full px-4 py-3.5 text-2xl font-extrabold tracking-wider text-slate-900 bg-slate-50 border-2 border-slate-200 rounded-2xl focus:border-red-600 focus:bg-white focus:outline-none"
+                    >
+                </div>
+
+                <!-- สถานะ Undelivery Primary Reason -->
+                <div>
+                    <label class="block text-base font-bold text-slate-700 mb-1.5">สถานะนำจ่ายไม่สำเร็จ (แสดงสีแดงต่อท้าย)</label>
+                    <select id="edit-reason-code" class="w-full px-4 py-3.5 text-lg font-bold text-slate-900 bg-slate-50 border-2 border-slate-200 rounded-2xl focus:border-red-600 focus:bg-white focus:outline-none">
+                        <option value="">-- ไม่มี (ปกติ) --</option>
+                        <option value="RD">RD (Refused Delivery - ปฏิเสธรับ)</option>
+                        <option value="CM">CM (Customer moved - ลูกค้าย้ายที่อยู่)</option>
+                        <option value="UC">UC (Uncontactable - ติดต่อไม่ได้)</option>
+                        <option value="BA">BA (Bad address - ที่อยู่ไม่ถูกต้อง)</option>
+                    </select>
+                </div>
+
+                <!-- ชื่อ Pickup Customer -->
+                <div>
+                    <label class="block text-base font-bold text-slate-700 mb-1.5">Pickup Customer (ขึ้นบรรทัดใหม่)</label>
+                    <input 
+                        type="text" 
+                        id="edit-customer" 
+                        placeholder="ระบุชื่อลูกค้าหรือร้านค้า (ถ้ามี)"
+                        class="w-full px-4 py-3.5 text-lg font-medium text-slate-900 bg-slate-50 border-2 border-slate-200 rounded-2xl focus:border-red-600 focus:bg-white focus:outline-none"
+                    >
+                </div>
+
+                <div class="pt-3 flex gap-3 pb-safe">
+                    <button type="button" id="cancel-edit-btn" class="flex-1 py-3.5 px-4 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-lg rounded-2xl transition">
+                        ยกเลิก
+                    </button>
+                    <button type="submit" class="flex-1 py-3.5 px-4 bg-red-600 hover:bg-red-700 text-white font-extrabold text-lg rounded-2xl shadow-md transition">
+                        บันทึกข้อมูล
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ==================== MODAL: ตั้งค่า (Settings) ==================== -->
+    <div id="settings-modal" class="hidden fixed inset-0 z-40 bg-slate-900/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+        <div class="bg-white w-full max-w-lg rounded-t-3xl sm:rounded-3xl p-6 shadow-2xl">
+            <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+                <div class="flex items-center gap-2">
+                    <i data-lucide="settings" class="w-6 h-6 text-slate-800"></i>
+                    <h3 class="text-2xl font-extrabold text-slate-900">ตั้งค่าระบบ</h3>
+                </div>
+                <button id="close-settings-modal" class="p-2 text-slate-400 hover:text-slate-700 rounded-xl bg-slate-100">
+                    <i data-lucide="x" class="w-6 h-6"></i>
+                </button>
+            </div>
+
+            <div class="mt-5 space-y-4 pb-safe">
+                <!-- ข้อมูลห้องซิงค์ปัจจุบัน -->
+                <div class="bg-slate-50 p-4 rounded-2xl border border-slate-200">
+                    <p class="text-sm font-bold text-slate-500">รหัสห้องซิงค์ข้อมูลปัจจุบัน:</p>
+                    <div class="flex items-center justify-between gap-2 mt-1">
+                        <code id="room-id-display" class="text-base font-extrabold text-slate-900 bg-white px-3 py-1.5 rounded-lg border border-slate-200 truncate flex-1">
+                            default-room
+                        </code>
+                        <button id="copy-link-settings-btn" class="bg-yellow-400 hover:bg-yellow-500 text-slate-900 font-bold text-base px-4 py-2 rounded-xl shrink-0 transition">
+                            คัดลอกลิงก์
+                        </button>
+                    </div>
+                    <p class="text-xs text-slate-500 mt-2">
+                        เปิดลิงก์เดียวกันใน iPhone หรือ Android เครื่องอื่น ข้อมูลจะซิงค์ตรงกันทันที
+                    </p>
+                </div>
+
                 <!-- ปุ่มดูข้อมูลตัวอย่างอีกครั้ง -->
-                <button onclick="triggerDemoModeAgain()" class="w-full flex items-center justify-between p-4 bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-900 font-semibold text-base rounded-xl transition-all">
-                    <span class="flex items-center gap-2.5">
-                        <span class="text-xl">👁️</span>
+                <button id="view-demo-again-btn" class="w-full py-4 px-5 bg-amber-100 hover:bg-amber-200 active:scale-[0.99] text-amber-950 font-bold text-lg rounded-2xl border border-amber-300 transition flex items-center justify-between">
+                    <span class="flex items-center gap-3">
+                        <i data-lucide="eye" class="w-6 h-6 text-amber-700"></i>
                         <span>ดูข้อมูลตัวอย่างอีกครั้ง</span>
                     </span>
-                    <span>&rarr;</span>
+                    <i data-lucide="chevron-right" class="w-5 h-5 text-amber-700"></i>
                 </button>
 
                 <!-- ปุ่มล้างข้อมูลทั้งหมด -->
-                <button onclick="openConfirmClearModal()" class="w-full flex items-center justify-between p-4 bg-red-50 hover:bg-red-100 border border-red-200 text-red-700 font-semibold text-base rounded-xl transition-all">
-                    <span class="flex items-center gap-2.5">
-                        <span class="text-xl">🗑️</span>
-                        <span>ล้างข้อมูลทั้งหมดในฐานข้อมูล</span>
+                <button id="clear-all-trigger-btn" class="w-full py-4 px-5 bg-red-50 hover:bg-red-100 active:scale-[0.99] text-red-700 font-bold text-lg rounded-2xl border border-red-200 transition flex items-center justify-between">
+                    <span class="flex items-center gap-3">
+                        <i data-lucide="trash-2" class="w-6 h-6 text-red-600"></i>
+                        <span>ล้างข้อมูลทั้งหมด</span>
                     </span>
-                    <span>&rarr;</span>
+                    <i data-lucide="chevron-right" class="w-5 h-5 text-red-600"></i>
                 </button>
             </div>
-
-            <div class="bg-slate-50 p-3.5 rounded-xl text-xs text-slate-500 space-y-1">
-                <p class="font-semibold text-slate-700">คำอธิบายตัวย่อสถานะอัตโนมัติ:</p>
-                <p>• <strong>RD</strong> = Refused Delivery (ผู้รับปฏิเสธรับพัสดุ)</p>
-                <p>• <strong>CM</strong> = Customer moved (ผู้รับย้ายที่อยู่)</p>
-                <p>• <strong>UC</strong> = Uncontactable (ไม่สามารถติดต่อผู้รับได้)</p>
-                <p>• <strong>BA</strong> = Bad address (ที่อยู่ไม่ถูกต้อง/ไม่ชัดเจน)</p>
-            </div>
-
-            <button onclick="closeSettingsModal()" class="w-full py-3 bg-slate-800 text-white font-bold text-base rounded-xl">
-                ปิดหน้าต่าง
-            </button>
         </div>
     </div>
 
-    <!-- ==================== 7. Modal ยืนยันการล้างข้อมูลทั้งหมด (แทน confirm()) ==================== -->
-    <div id="confirm-clear-modal" class="hidden fixed inset-0 bg-slate-900/70 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-        <div class="bg-white w-full max-w-sm rounded-2xl p-6 shadow-2xl text-center space-y-4">
-            <div class="w-16 h-16 bg-red-100 text-red-600 rounded-full flex items-center justify-center mx-auto text-3xl">
-                ⚠️
+    <!-- ==================== MODAL: Pop-up ยืนยันการลบข้อมูลทั้งหมด ==================== -->
+    <div id="confirm-clear-modal" class="hidden fixed inset-0 z-50 bg-slate-900/75 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="bg-white w-full max-w-md rounded-3xl p-6 shadow-2xl text-center">
+            <div class="w-16 h-16 bg-red-100 text-red-600 rounded-full flex items-center justify-center mx-auto mb-4">
+                <i data-lucide="alert-triangle" class="w-9 h-9"></i>
             </div>
-            <h3 class="text-xl font-bold text-slate-900">ยืนยันการล้างข้อมูลทั้งหมด?</h3>
-            <p class="text-base text-slate-600">
-                รายการพัสดุทั้งหมดในฐานข้อมูลจะถูกลบออกอย่างถาวรและหายไปจากทุกเครื่องที่เชื่อมต่ออยู่
+            <h3 class="text-2xl font-extrabold text-slate-900">ยืนยันการล้างข้อมูลทั้งหมด?</h3>
+            <p class="text-lg text-slate-600 mt-2 leading-relaxed">
+                รายการพัสดุทั้งหมดในฐานข้อมูลจะถูกลบออกถาวร และจะหายไปจากทุกเครื่องที่ซิงค์อยู่ด้วย
             </p>
-            <div class="flex gap-3 pt-2">
-                <button onclick="closeConfirmClearModal()" class="flex-1 py-3 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-base rounded-xl">
+            <div class="mt-6 flex gap-3">
+                <button id="cancel-clear-all-btn" class="flex-1 py-3.5 px-4 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-lg rounded-2xl transition">
                     ยกเลิก
                 </button>
-                <button onclick="executeClearAllData()" class="flex-1 py-3 bg-red-600 hover:bg-red-700 text-white font-bold text-base rounded-xl shadow-sm">
-                    ยืนยัน ลบทั้งหมด
+                <button id="confirm-clear-all-btn" class="flex-1 py-3.5 px-4 bg-red-600 hover:bg-red-700 text-white font-extrabold text-lg rounded-2xl shadow-md transition">
+                    ลบทิ้งทั้งหมด
                 </button>
             </div>
         </div>
     </div>
 
-    <!-- ==================== 8. กล่องแจ้งเตือน Toast Message ==================== -->
-    <div id="toast-box" class="fixed bottom-6 left-1/2 -translate-x-1/2 bg-slate-900 text-white px-5 py-3 rounded-full shadow-lg text-base font-medium z-50 transition-all duration-300 opacity-0 pointer-events-none">
-        ข้อความแจ้งเตือน
+    <!-- ==================== TOAST แจ้งเตือนสั้นๆ ==================== -->
+    <div id="toast-box" class="fixed top-20 left-1/2 -translate-x-1/2 z-50 pointer-events-none transition-all duration-300 opacity-0 -translate-y-3">
+        <div id="toast-message" class="bg-slate-900/95 text-white text-base font-bold px-5 py-3 rounded-2xl shadow-xl flex items-center gap-2 whitespace-nowrap">
+            <span>คัดลอกลิงก์เรียบร้อยแล้ว</span>
+        </div>
     </div>
 
-    <!-- ==================== 9. Firebase SDK & Application Logic ==================== -->
+    <!-- ==================== FIREBASE & APP LOGIC ==================== -->
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
-        import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-        import { 
-            getFirestore, collection, doc, addDoc, updateDoc, deleteDoc, 
-            onSnapshot, getDocs 
-        } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, collection, doc, addDoc, updateDoc, deleteDoc, onSnapshot, getDocs, writeBatch } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
-        const manualFirebaseConfig = {
-            apiKey: "AIzaSyCflSEHK8foV0d5puZeaFyByzLHAikYOr4",
-            authDomain: "dhl-parcel-id.firebaseapp.com",
-            projectId: "dhl-parcel-id",
-            storageBucket: "dhl-parcel-id.firebasestorage.app",
-            messagingSenderId: "360820253973",
-            appId: "1:360820253973:web:ed5adf45f2f2cf7d13f51c",
-            measurementId: "G-6CJZEBJNLH"
-        };
+        // 1. ตั้งค่า Firebase
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'dhl-ocr-tracker';
+        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : null;
 
-        const firebaseConfig = manualFirebaseConfig;
-        const appId = 'dhl-parcel-id';
-
-        let db = null;
-        let auth = null;
+        let app, auth, db;
         let currentUser = null;
-        let parcelsData = [];
-        let demoParcelsData = [];
         let isDemoMode = false;
-        let hasUserDismissedDemo = false;
-        let unsubscribeSnapshot = null;
+        let hasUserStartedRealMode = false; // คุมสถานะเมื่อผู้ใช้กด "เริ่มใช้งานของฉัน"
+        let isInitialLoadDone = false;
+        let realParcels = [];
+        let searchQuery = '';
 
-        const INITIAL_DEMO_ITEMS = [
+        // กำหนด Room ID จาก URL Hash เพื่อให้เปิดลิงก์เดียวกันแล้วซิงค์ข้อมูลชุดเดียวกันได้ทุกเครื่อง
+        function getSyncRoomId() {
+            let hash = window.location.hash.replace('#', '').trim();
+            if (!hash || !hash.startsWith('room-')) {
+                hash = 'room-shared-main';
+                // คงค่า default เพื่อให้เปิดลิงก์หลักจากเครื่องอื่นแล้วเห็นข้อมูลเดียวกันทันที
+            }
+            return hash;
+        }
+        const roomId = getSyncRoomId();
+        document.getElementById('room-id-display').textContent = roomId;
+
+        // ข้อมูลตัวอย่างจำลอง (ไม่บันทึกลงฐานข้อมูล)
+        let demoParcels = [
             {
                 id: 'demo-1',
-                displayCode: '849201 RD',
-                address: 'คุณอภิชา อัมพรชูกิจ\n123/45 หมู่บ้านสุขสันต์ ซอยลาดพร้าว 71 แขวงสะพานสอง เขตวังทองหลาง กรุงเทพฯ 10310',
+                parcelId: '84920',
+                reasonCode: 'RD',
+                pickupCustomer: 'อภิชา อัมพรชูกิจ',
                 checked: false,
                 createdAt: Date.now() - 3000
             },
             {
                 id: 'demo-2',
-                displayCode: '391044 UC',
-                address: 'นางสาววิภาดา รักเรียน\n88/9 คอนโดเดอะพาร์ค ถนนพระราม 4 แขวงคลองเตย เขตคลองเตย กรุงเทพฯ 10110',
+                parcelId: '10543',
+                reasonCode: 'UC',
+                pickupCustomer: 'คุณสมชาย ใจดี',
                 checked: true,
                 createdAt: Date.now() - 2000
             },
             {
                 id: 'demo-3',
-                displayCode: '572819',
-                address: 'บริษัท เอสพี โลจิสติกส์ จำกัด\n999 ถนนบางนา-ตราด กม.12 ต.บางพลีใหญ่ อ.บางพลี จ.สมุทรปราการ 10540',
+                parcelId: '77219',
+                reasonCode: '',
+                pickupCustomer: 'ร้านกาแฟอาราบิก้า ประเทศไทย',
                 checked: false,
                 createdAt: Date.now() - 1000
             }
         ];
 
-        async function initApp() {
-            try {
-                const app = initializeApp(firebaseConfig);
-                auth = getAuth(app);
-                db = getFirestore(app);
+        // อ้างอิง DOM Elements
+        const loadingScreen = document.getElementById('loading-screen');
+        const demoBanner = document.getElementById('demo-banner');
+        const startRealBtn = document.getElementById('start-real-btn');
+        const parcelListContainer = document.getElementById('parcel-list-container');
+        const emptyState = document.getElementById('empty-state');
+        const searchInput = document.getElementById('search-input');
+        const clearSearchBtn = document.getElementById('clear-search-btn');
+        const totalCountEl = document.getElementById('total-count');
+        const checkedCountEl = document.getElementById('checked-count');
+        const uncheckedCountEl = document.getElementById('unchecked-count');
 
-                const userCred = await signInAnonymously(auth);
-                currentUser = userCred.user;
+        // แสดง Toast แจ้งเตือน
+        function showToast(msg, icon = '✅') {
+            const toastBox = document.getElementById('toast-box');
+            const toastMsg = document.getElementById('toast-message');
+            toastMsg.innerHTML = `<span>${icon}</span><span>${msg}</span>`;
+            toastBox.classList.remove('opacity-0', '-translate-y-3');
+            toastBox.classList.add('opacity-100', 'translate-y-0');
+            clearTimeout(window._toastTimer);
+            window._toastTimer = setTimeout(() => {
+                toastBox.classList.remove('opacity-100', 'translate-y-0');
+                toastBox.classList.add('opacity-0', '-translate-y-3');
+            }, 2600);
+        }
 
-                setupRealtimeListener();
-            } catch (error) {
-                console.error("เกิดข้อผิดพลาดในการเชื่อมต่อ Firebase:", error);
-                hideLoadingScreen();
-                enableDemoMode();
-                showToast("เชื่อมต่อฐานข้อมูลไม่สำเร็จ กำลังแสดงโหมดตัวอย่าง");
+        // ซ่อนหน้าจอโหลดแมวดำวิ่ง
+        function hideLoadingScreen() {
+            if (!loadingScreen.classList.contains('hidden')) {
+                loadingScreen.classList.add('opacity-0');
+                setTimeout(() => {
+                    loadingScreen.classList.add('hidden');
+                }, 300);
             }
         }
 
-        function setupRealtimeListener() {
+        // เริ่มต้นเชื่อมต่อ Firebase Auth และ Firestore
+        async function initApp() {
+            lucide.createIcons();
+
+            if (!firebaseConfig) {
+                // กรณีรันนอกสภาพแวดล้อมที่มี Firebase Config ให้ทำงานในโหมดจำลอง
+                isDemoMode = true;
+                hideLoadingScreen();
+                renderApp();
+                return;
+            }
+
+            try {
+                app = initializeApp(firebaseConfig);
+                auth = getAuth(app);
+                db = getFirestore(app);
+
+                // RULE 3: Auth Before Queries
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } else {
+                    await signInAnonymously(auth);
+                }
+
+                currentUser = auth.currentUser;
+                startRealtimeSync();
+            } catch (error) {
+                console.error("Firebase Init Error:", error);
+                document.getElementById('sync-dot').className = 'w-2.5 h-2.5 rounded-full bg-red-500';
+                document.getElementById('sync-status-text').textContent = 'เชื่อมต่อฐานข้อมูลขัดข้อง';
+                hideLoadingScreen();
+                renderApp();
+            }
+        }
+
+        // รับข้อมูลแบบเรียลไทม์จาก Firestore (RULE 1 & RULE 2)
+        function startRealtimeSync() {
             if (!currentUser || !db) return;
 
-            const parcelsColRef = collection(db, 'artifacts', appId, 'public', 'data', 'dhl_parcels');
+            // ใช้ Public Collection ตาม Rule 1 เพื่อให้ทุกเครื่องที่เปิดลิงก์เดียวกันซิงค์เห็นตรงกันทันที
+            const collectionName = `dhl_parcels_${roomId}`;
+            const parcelsColRef = collection(db, 'artifacts', appId, 'public', 'data', collectionName);
 
-            unsubscribeSnapshot = onSnapshot(parcelsColRef, (snapshot) => {
+            onSnapshot(parcelsColRef, (snapshot) => {
                 const items = [];
                 snapshot.forEach((docSnap) => {
                     items.push({
@@ -418,487 +583,695 @@
                     });
                 });
 
+                // เรียงลำดับใน JavaScript Memory ตามเวลาสร้างล่าสุดขึ้นก่อน (RULE 2: ไม่ใช้ orderBy ใน query)
                 items.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-                parcelsData = items;
+                realParcels = items;
 
-                if (parcelsData.length === 0 && !hasUserDismissedDemo) {
-                    enableDemoMode();
-                } else {
-                    if (parcelsData.length > 0) {
+                // ตรวจสอบการเปิดใช้งานครั้งแรก
+                if (!isInitialLoadDone) {
+                    isInitialLoadDone = true;
+                    if (realParcels.length === 0 && !hasUserStartedRealMode) {
+                        isDemoMode = true;
+                    } else {
                         isDemoMode = false;
-                        document.getElementById('demo-banner').classList.add('hidden');
+                        hasUserStartedRealMode = true;
                     }
-                    renderList();
+                    hideLoadingScreen();
+                } else {
+                    // หากมีเครื่องอื่นเพิ่มข้อมูลเข้ามาในขณะที่เปิดหน้าตัวอย่างอยู่ ให้สลับเข้าโหมดจริงอัตโนมัติ
+                    if (realParcels.length > 0 && isDemoMode && !window._manualDemoView) {
+                        isDemoMode = false;
+                        hasUserStartedRealMode = true;
+                    }
                 }
 
-                hideLoadingScreen();
+                renderApp();
             }, (error) => {
-                console.error("Firestore onSnapshot Error:", error);
+                console.error("Firestore onSnapshot error:", error);
+                document.getElementById('sync-dot').className = 'w-2.5 h-2.5 rounded-full bg-red-500';
+                document.getElementById('sync-status-text').textContent = 'ซิงค์ขัดข้อง ลองรีเฟรช';
                 hideLoadingScreen();
-                enableDemoMode();
-                if (error.code === 'permission-denied') {
-                    showToast("⚠️ กรุณาเปิดสิทธิ์ Rules ใน Firestore Database บน Firebase Console");
-                } else {
-                    showToast("เกิดข้อผิดพลาดในการซิงก์ข้อมูล");
-                }
             });
         }
 
-        function hideLoadingScreen() {
-            const loader = document.getElementById('loading-screen');
-            loader.style.opacity = '0';
-            setTimeout(() => {
-                loader.classList.add('hidden');
-            }, 300);
-        }
-
-        function enableDemoMode() {
-            isDemoMode = true;
-            demoParcelsData = JSON.parse(JSON.stringify(INITIAL_DEMO_ITEMS));
-            document.getElementById('demo-banner').classList.remove('hidden');
-            renderList();
-        }
-
-        window.startMyRealMode = function() {
-            isDemoMode = false;
-            hasUserDismissedDemo = true;
-            demoParcelsData = [];
-            document.getElementById('demo-banner').classList.add('hidden');
-            renderList();
-            showToast("พร้อมใช้งานแล้ว! อัปโหลดรูปภาพใบปะหน้าได้เลย");
-        };
-
-        window.triggerDemoModeAgain = function() {
-            closeSettingsModal();
-            hasUserDismissedDemo = false;
-            enableDemoMode();
-            showToast("กำลังแสดงข้อมูลตัวอย่าง");
-        };
-
-        window.handleImageUpload = async function(event) {
-            const files = event.target.files;
-            if (!files || files.length === 0) return;
-
+        // ฟังก์ชันวาดหน้าจอ UI ทั้งหมด
+        function renderApp() {
+            // จัดการแถบแจ้งเตือนโหมดตัวอย่าง
             if (isDemoMode) {
-                isDemoMode = false;
-                hasUserDismissedDemo = true;
-                demoParcelsData = [];
-                document.getElementById('demo-banner').classList.add('hidden');
+                demoBanner.classList.remove('hidden');
+            } else {
+                demoBanner.classList.add('hidden');
             }
 
-            const progressBox = document.getElementById('ocr-progress-box');
-            const statusText = document.getElementById('ocr-status-text');
-            const percentText = document.getElementById('ocr-percent');
-            const progressBar = document.getElementById('ocr-progress-bar');
+            const sourceList = isDemoMode ? demoParcels : realParcels;
 
-            progressBox.classList.remove('hidden');
-            let successCount = 0;
+            // คำนวณสถิติรวม
+            const total = sourceList.length;
+            const checked = sourceList.filter(item => item.checked).length;
+            const unchecked = total - checked;
+            totalCountEl.textContent = total;
+            checkedCountEl.textContent = checked;
+            uncheckedCountEl.textContent = unchecked;
 
-            try {
-                statusText.textContent = "กำลังเตรียมระบบอ่านภาษาไทยและอังกฤษ...";
-                percentText.textContent = "5%";
-                progressBar.style.width = "5%";
+            // กรองข้อมูลตามช่องค้นหา
+            const q = searchQuery.trim().toLowerCase();
+            const filteredList = sourceList.filter(item => {
+                if (!q) return true;
+                const pid = (item.parcelId || '').toLowerCase();
+                const reason = (item.reasonCode || '').toLowerCase();
+                const cust = (item.pickupCustomer || '').toLowerCase();
+                return pid.includes(q) || reason.includes(q) || cust.includes(q);
+            });
 
-                const worker = await Tesseract.createWorker('eng+tha');
-
-                for (let i = 0; i < files.length; i++) {
-                    const file = files[i];
-                    const currentStep = Math.round(((i) / files.length) * 90) + 5;
-                    statusText.textContent = `กำลังอ่านรูปภาพที่ ${i + 1} จาก ${files.length}...`;
-                    percentText.textContent = `${currentStep}%`;
-                    progressBar.style.width = `${currentStep}%`;
-
-                    const { data: { text } } = await worker.recognize(file);
-                    console.log(`OCR Result [${file.name}]:\n`, text);
-
-                    const extracted = parseDHLText(text);
-                    await addNewParcelToDB(extracted.displayCode, extracted.address);
-                    successCount++;
-                }
-
-                await worker.terminate();
-
-                progressBar.style.width = "100%";
-                percentText.textContent = "100%";
-                statusText.textContent = `ประมวลผลสำเร็จ ${successCount} รูปภาพ!`;
-
-                setTimeout(() => {
-                    progressBox.classList.add('hidden');
-                    progressBar.style.width = "0%";
-                }, 1500);
-
-                showToast(`เพิ่มรายการพัสดุสำเร็จ ${successCount} รายการ`);
-            } catch (err) {
-                console.error("OCR Error:", err);
-                progressBox.classList.add('hidden');
-                showToast("เกิดข้อผิดพลาดในการอ่านรูปภาพ กรุณาลองใหม่");
-            } finally {
-                event.target.value = '';
-            }
-        };
-
-        function parseDHLText(rawText) {
-            const lines = rawText.split('\n').map(l => l.trim()).filter(l => l.length > 0);
-
-            let last6Digits = "";
-
-            for (let i = 0; i < lines.length; i++) {
-                const line = lines[i];
-                if (/parcel\s*id|waybill|dhl\s*id|shipment/i.test(line)) {
-                    let digits = line.replace(/\D/g, '');
-                    if (digits.length < 6 && i + 1 < lines.length) {
-                        digits += lines[i + 1].replace(/\D/g, '');
-                    }
-                    if (digits.length >= 6) {
-                        last6Digits = digits.slice(-6);
-                        break;
-                    }
-                }
+            // แสดงผล Empty State หรือ รายการการ์ด
+            if (sourceList.length === 0 && !isDemoMode) {
+                parcelListContainer.classList.add('hidden');
+                emptyState.classList.remove('hidden');
+                return;
+            } else {
+                parcelListContainer.classList.remove('hidden');
+                emptyState.classList.add('hidden');
             }
 
-            if (!last6Digits) {
-                const numberMatches = rawText.match(/\b\d{8,16}\b/g);
-                if (numberMatches && numberMatches.length > 0) {
-                    last6Digits = numberMatches[0].slice(-6);
-                } else {
-                    const sixDigitMatch = rawText.match(/\b\d{6}\b/);
-                    last6Digits = sixDigitMatch ? sixDigitMatch[0] : "ไม่พบรหัส";
-                }
+            if (filteredList.length === 0) {
+                parcelListContainer.innerHTML = `
+                    <div class="text-center py-12 px-4">
+                        <p class="text-xl font-bold text-slate-500">ไม่พบรายการที่ค้นหา "${escapeHtml(searchQuery)}"</p>
+                    </div>
+                `;
+                return;
             }
 
-            let reasonAbbr = "";
-            if (/refused\s*delivery/i.test(rawText)) {
-                reasonAbbr = "RD";
-            } else if (/customer\s*moved/i.test(rawText)) {
-                reasonAbbr = "CM";
-            } else if (/uncontactable/i.test(rawText)) {
-                reasonAbbr = "UC";
-            } else if (/bad\s*address/i.test(rawText)) {
-                reasonAbbr = "BA";
-            }
+            parcelListContainer.innerHTML = filteredList.map(item => {
+                const isChecked = !!item.checked;
+                const reasonHtml = item.reasonCode 
+                    ? `<span class="ml-2.5 inline-block text-red-600 font-black tracking-wide bg-red-50 border border-red-200 px-2.5 py-0.5 rounded-lg text-2xl sm:text-3xl align-baseline">${escapeHtml(item.reasonCode)}</span>` 
+                    : '';
+                
+                const customerHtml = item.pickupCustomer 
+                    ? `<div class="mt-2 pt-2 border-t border-slate-100 text-lg sm:text-xl font-semibold ${isChecked ? 'text-slate-400 line-through' : 'text-slate-700'} break-words leading-snug">
+                         ${escapeHtml(item.pickupCustomer)}
+                       </div>`
+                    : '';
 
-            const displayCode = reasonAbbr ? `${last6Digits} ${reasonAbbr}` : last6Digits;
+                return `
+                    <div data-id="${item.id}" class="parcel-card group relative rounded-2xl border-2 transition-all duration-200 p-4 shadow-xs ${isChecked ? 'bg-green-50/70 border-green-300' : 'bg-white border-slate-200 hover:border-yellow-400'}">
+                        <div class="flex items-start gap-3.5">
+                            <!-- กล่อง Check Box ขนาดใหญ่ด้านหน้า -->
+                            <div class="pt-1">
+                                <input 
+                                    type="checkbox" 
+                                    class="big-checkbox toggle-check-input" 
+                                    data-id="${item.id}" 
+                                    ${isChecked ? 'checked' : ''}
+                                    aria-label="เช็กพัสดุ ${escapeHtml(item.parcelId)}"
+                                >
+                            </div>
 
-            let addressLines = [];
-            let captureAddress = false;
+                            <!-- เนื้อหาหลัก (เลข 5 หลัก + ตัวย่อสีแดง + บรรทัดใหม่ Pickup Customer) -->
+                            <div class="flex-1 min-w-0 cursor-pointer card-tap-area" data-id="${item.id}">
+                                <div class="flex flex-wrap items-baseline">
+                                    <span class="text-3xl sm:text-4xl font-black tracking-wider ${isChecked ? 'text-slate-400 line-through' : 'text-slate-900'}">
+                                        ${escapeHtml(item.parcelId)}
+                                    </span>
+                                    ${reasonHtml}
+                                </div>
+                                ${customerHtml}
+                            </div>
 
-            for (let i = 0; i < lines.length; i++) {
-                const line = lines[i];
+                            <!-- ปุ่มแก้ไข & ลบ -->
+                            <div class="flex flex-col sm:flex-row items-center gap-1.5 shrink-0">
+                                <button type="button" class="edit-item-btn p-2.5 text-slate-500 hover:text-blue-600 hover:bg-blue-50 active:scale-90 rounded-xl transition" data-id="${item.id}" title="แก้ไข">
+                                    <i data-lucide="pencil" class="w-5 h-5"></i>
+                                </button>
+                                <button type="button" class="delete-item-btn p-2.5 text-slate-400 hover:text-red-600 hover:bg-red-50 active:scale-90 rounded-xl transition" data-id="${item.id}" title="ลบรายการ">
+                                    <i data-lucide="trash-2" class="w-5 h-5"></i>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
 
-                if (/names?\s*(and|&)\s*address(es)?|recipient|receiver|ship\s*to|ผู้รับ/i.test(line)) {
-                    captureAddress = true;
-                    const cleaned = line.replace(/names?\s*(and|&)\s*address(es)?\s*:?|recipient\s*:?|receiver\s*:?|ship\s*to\s*:?/i, '').trim();
-                    if (cleaned.length > 2) addressLines.push(cleaned);
-                    continue;
-                }
-
-                if (captureAddress) {
-                    if (/primary\s*failure|undelivered|parcel\s*id|weight|cod|signature|remarks|status|date|time|scan/i.test(line)) {
-                        break;
-                    }
-                    addressLines.push(line);
-                    if (addressLines.length >= 4) break;
-                }
-            }
-
-            if (addressLines.length === 0) {
-                const filteredLines = lines.filter(line => {
-                    const isSystemWord = /dhl|parcel|express|ecommerce|primary|failure|reason|undelivered|refused|moved|uncontactable|bad address|status|scan|date/i.test(line);
-                    const hasThaiOrZip = /[\u0E00-\u0E7F]/.test(line) || /\b\d{5}\b/.test(line);
-                    return !isSystemWord && hasThaiOrZip && line.length > 4;
-                });
-                addressLines = filteredLines.slice(0, 3);
-            }
-
-            const cleanedAddressLines = addressLines
-                .map(line => line.replace(/[^\u0E00-\u0E7Fa-zA-Z0-9\s\/\-\.\,\(\)\:]/g, '').replace(/\s{2,}/g, ' ').trim())
-                .filter(line => line.length > 1);
-
-            const finalAddress = cleanedAddressLines.length > 0 
-                ? cleanedAddressLines.join('\n') 
-                : "ไม่พบข้อมูลชื่อและที่อยู่ (กดปุ่มแก้ไขเพื่อระบุเพิ่มเติม)";
-
-            return {
-                displayCode,
-                address: finalAddress
-            };
+            lucide.createIcons();
+            attachCardEvents();
         }
 
-        async function addNewParcelToDB(displayCode, address) {
-            if (!db || !currentUser) return;
-            const parcelsColRef = collection(db, 'artifacts', appId, 'public', 'data', 'dhl_parcels');
+        // ผูก Event กับการ์ดแต่ละใบ
+        function attachCardEvents() {
+            // กด Checkbox
+            document.querySelectorAll('.toggle-check-input').forEach(cb => {
+                cb.addEventListener('change', async (e) => {
+                    const id = e.target.getAttribute('data-id');
+                    const checked = e.target.checked;
+                    await toggleParcelChecked(id, checked);
+                });
+            });
+
+            // แตะที่ข้อความเพื่อติ๊ก Checkbox ได้สะดวกบนมือถือ
+            document.querySelectorAll('.card-tap-area').forEach(area => {
+                area.addEventListener('click', async (e) => {
+                    const id = area.getAttribute('data-id');
+                    const list = isDemoMode ? demoParcels : realParcels;
+                    const item = list.find(x => x.id === id);
+                    if (item) {
+                        await toggleParcelChecked(id, !item.checked);
+                    }
+                });
+            });
+
+            // กดปุ่มแก้ไข
+            document.querySelectorAll('.edit-item-btn').forEach(btn => {
+                btn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    const id = btn.getAttribute('data-id');
+                    openEditModal(id);
+                });
+            });
+
+            // กดปุ่มลบทีละรายการ
+            document.querySelectorAll('.delete-item-btn').forEach(btn => {
+                btn.addEventListener('click', async (e) => {
+                    e.stopPropagation();
+                    const id = btn.getAttribute('data-id');
+                    await deleteSingleParcel(id);
+                });
+            });
+        }
+
+        // อัปเดตสถานะ Check Box (เรียลไทม์ทุกเครื่อง)
+        async function toggleParcelChecked(id, checked) {
+            if (isDemoMode) {
+                demoParcels = demoParcels.map(item => item.id === id ? { ...item, checked } : item);
+                renderApp();
+                return;
+            }
+
+            if (!currentUser || !db) return;
+            try {
+                const collectionName = `dhl_parcels_${roomId}`;
+                const docRef = doc(db, 'artifacts', appId, 'public', 'data', collectionName, id);
+                await updateDoc(docRef, { checked });
+            } catch (err) {
+                console.error("Update check error:", err);
+                showToast('อัปเดตไม่สำเร็จ กรุณาลองใหม่', '❌');
+            }
+        }
+
+        // ลบรายการเดี่ยว
+        async function deleteSingleParcel(id) {
+            if (isDemoMode) {
+                demoParcels = demoParcels.filter(item => item.id !== id);
+                renderApp();
+                showToast('ลบรายการตัวอย่างแล้ว', '🗑️');
+                return;
+            }
+
+            if (!currentUser || !db) return;
+            try {
+                const collectionName = `dhl_parcels_${roomId}`;
+                const docRef = doc(db, 'artifacts', appId, 'public', 'data', collectionName, id);
+                await deleteDoc(docRef);
+                showToast('ลบรายการเรียบร้อย', '🗑️');
+            } catch (err) {
+                console.error("Delete error:", err);
+                showToast('ลบรายการไม่สำเร็จ', '❌');
+            }
+        }
+
+        // บันทึกข้อมูลใหม่ลง Firestore
+        async function addNewParcelToDB(parcelData) {
+            if (isDemoMode) {
+                // หากผู้ใช้ยังอยู่ในโหมดตัวอย่างแล้วอัปโหลดรูปจริง ให้สลับเป็นโหมดใช้งานจริงทันที
+                isDemoMode = false;
+                hasUserStartedRealMode = true;
+                window._manualDemoView = false;
+            }
+
+            if (!currentUser || !db) {
+                // Fallback กรณีไม่มี Firebase
+                demoParcels.unshift({
+                    id: 'local-' + Date.now() + Math.random(),
+                    ...parcelData,
+                    checked: false,
+                    createdAt: Date.now()
+                });
+                renderApp();
+                return;
+            }
+
+            const collectionName = `dhl_parcels_${roomId}`;
+            const parcelsColRef = collection(db, 'artifacts', appId, 'public', 'data', collectionName);
             await addDoc(parcelsColRef, {
-                displayCode: displayCode,
-                address: address,
+                parcelId: parcelData.parcelId,
+                reasonCode: parcelData.reasonCode || '',
+                pickupCustomer: parcelData.pickupCustomer || '',
                 checked: false,
                 createdAt: Date.now()
             });
         }
 
-        window.toggleParcelCheck = async function(id, isChecked) {
-            if (isDemoMode) {
-                const item = demoParcelsData.find(d => d.id === id);
-                if (item) item.checked = isChecked;
-                renderList();
-                return;
-            }
+        // ==================== ระบบ OCR ดึงข้อมูลจากรูปภาพ DHL ====================
+        
+        // ปรับขนาดรูปภาพก่อนเข้า OCR เพื่อความเร็วและแม่นยำสูงสุดบน iPhone/Android
+        function preprocessImageForOCR(file) {
+            return new Promise((resolve) => {
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    const img = new Image();
+                    img.onload = () => {
+                        const canvas = document.createElement('canvas');
+                        const MAX_DIM = 1800; // ขนาดที่เหมาะสมที่สุดสำหรับ Tesseract
+                        let width = img.width;
+                        let height = img.height;
 
-            if (!db || !currentUser) return;
-            try {
-                const docRef = doc(db, 'artifacts', appId, 'public', 'data', 'dhl_parcels', id);
-                await updateDoc(docRef, { checked: isChecked });
-            } catch (error) {
-                console.error("Update check error:", error);
-                showToast("อัปเดตสถานะไม่สำเร็จ");
-            }
-        };
+                        if (width > MAX_DIM || height > MAX_DIM) {
+                            if (width > height) {
+                                height = Math.round((height * MAX_DIM) / width);
+                                width = MAX_DIM;
+                            } else {
+                                width = Math.round((width * MAX_DIM) / height);
+                                height = MAX_DIM;
+                            }
+                        }
 
-        window.deleteParcelItem = async function(id) {
-            if (isDemoMode) {
-                demoParcelsData = demoParcelsData.filter(d => d.id !== id);
-                renderList();
-                showToast("ลบรายการตัวอย่างแล้ว");
-                return;
-            }
+                        canvas.width = width;
+                        canvas.height = height;
+                        const ctx = canvas.getContext('2d');
+                        ctx.drawImage(img, 0, 0, width, height);
 
-            if (!db || !currentUser) return;
-            try {
-                const docRef = doc(db, 'artifacts', appId, 'public', 'data', 'dhl_parcels', id);
-                await deleteDoc(docRef);
-                showToast("ลบรายการเรียบร้อยแล้ว");
-            } catch (error) {
-                console.error("Delete error:", error);
-                showToast("ลบรายการไม่สำเร็จ");
-            }
-        };
+                        // เพิ่ม Contrast เล็กน้อยให้ตัวอักษรคมชัด
+                        const imageData = ctx.getImageData(0, 0, width, height);
+                        const data = imageData.data;
+                        const contrast = 25;
+                        const factor = (259 * (contrast + 255)) / (255 * (259 - contrast));
+                        for (let i = 0; i < data.length; i += 4) {
+                            const gray = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+                            const val = Math.min(255, Math.max(0, factor * (gray - 128) + 128));
+                            data[i] = val;
+                            data[i + 1] = val;
+                            data[i + 2] = val;
+                        }
+                        ctx.putImageData(imageData, 0, 0);
 
-        window.openEditModal = function(id) {
-            const sourceList = isDemoMode ? demoParcelsData : parcelsData;
-            const item = sourceList.find(d => d.id === id);
-            if (!item) return;
+                        resolve(canvas.toDataURL('image/jpeg', 0.92));
+                    };
+                    img.onerror = () => resolve(e.target.result);
+                    img.src = e.target.result;
+                };
+                reader.readAsDataURL(file);
+            });
+        }
 
-            document.getElementById('edit-item-id').value = item.id;
-            document.getElementById('edit-parcel-code').value = item.displayCode;
-            document.getElementById('edit-address').value = item.address;
-            document.getElementById('edit-modal').classList.remove('hidden');
-        };
+        // วิเคราะห์ข้อความที่ได้จาก OCR ตามเงื่อนไข DHL
+        function parseDHLText(rawText) {
+            const lines = rawText.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+            const fullText = lines.join('\n');
 
-        window.closeEditModal = function() {
-            document.getElementById('edit-modal').classList.add('hidden');
-        };
+            // 1. ค้นหา DHL Parcel ID และดึงเฉพาะตัวเลข 5 หลักสุดท้าย
+            let last5Digits = '';
 
-        window.saveEditedItem = async function() {
-            const id = document.getElementById('edit-item-id').value;
-            const newCode = document.getElementById('edit-parcel-code').value.trim();
-            const newAddress = document.getElementById('edit-address').value.trim();
+            // รูปแบบ A: หาคำที่ใกล้เคียง DHL Parcel ID หรือ Parcel ID แล้วตามด้วยตัวเลขยาวๆ (เช่น 3490123484920 หรือ TH...)
+            const parcelLabelRegex = /(?:DHL\s*Parcel\s*ID|Parcel\s*ID|Waybill|AWB)[\s:\-#]*([A-Z0-9\-\s]{6,25})/i;
+            const labelMatch = fullText.match(parcelLabelRegex);
 
-            if (!newCode) {
-                showToast("กรุณาระบุเลขพัสดุ 6 หลัก");
-                return;
-            }
-
-            if (isDemoMode) {
-                const item = demoParcelsData.find(d => d.id === id);
-                if (item) {
-                    item.displayCode = newCode;
-                    item.address = newAddress;
+            if (labelMatch && labelMatch[1]) {
+                const digitsOnly = labelMatch[1].replace(/\D/g, '');
+                if (digitsOnly.length >= 5) {
+                    last5Digits = digitsOnly.slice(-5);
                 }
-                closeEditModal();
-                renderList();
-                showToast("บันทึกการแก้ไขแล้ว");
-                return;
             }
 
-            if (!db || !currentUser) return;
+            // รูปแบบ B: หากยังไม่เจอ ให้หาบรรทัดถัดจากคำว่า Parcel ID
+            if (!last5Digits) {
+                for (let i = 0; i < lines.length; i++) {
+                    if (/parcel\s*id/i.test(lines[i])) {
+                        const combined = lines[i] + ' ' + (lines[i + 1] || '');
+                        const digits = combined.replace(/\D/g, '');
+                        if (digits.length >= 5) {
+                            last5Digits = digits.slice(-5);
+                            break;
+                        }
+                    }
+                }
+            }
+
+            // รูปแบบ C: Fallback หาชุดตัวเลขยาว 10-20 หลัก (รูปแบบบาร์โค้ดพัสดุ DHL) แล้วตัดเอา 5 หลักสุดท้าย
+            if (!last5Digits) {
+                const longNumberMatches = fullText.match(/\b\d{10,22}\b/g);
+                if (longNumberMatches && longNumberMatches.length > 0) {
+                    last5Digits = longNumberMatches[0].slice(-5);
+                } else {
+                    // หาตัวเลขอย่างน้อย 5 หลักที่ติดกัน
+                    const any5Digits = fullText.match(/\d{5,}/g);
+                    if (any5Digits && any5Digits.length > 0) {
+                        // เลือกชุดที่ยาวที่สุดมักจะเป็นเลขพัสดุ
+                        any5Digits.sort((a, b) => b.length - a.length);
+                        last5Digits = any5Digits[0].slice(-5);
+                    }
+                }
+            }
+
+            if (!last5Digits) {
+                last5Digits = 'ไม่พบเลข';
+            }
+
+            // 2. ตรวจสอบ Undelivery Primary Reason -> แปลงเป็นตัวย่อ RD, CM, UC, BA
+            let reasonCode = '';
+            const lowerText = fullText.toLowerCase();
+
+            if (/refused\s*delivery/i.test(lowerText) || /refused/i.test(lowerText)) {
+                reasonCode = 'RD';
+            } else if (/customer\s*moved/i.test(lowerText) || /moved/i.test(lowerText)) {
+                reasonCode = 'CM';
+            } else if (/uncontactable/i.test(lowerText) || /uncontact/i.test(lowerText)) {
+                reasonCode = 'UC';
+            } else if (/bad\s*address/i.test(lowerText)) {
+                reasonCode = 'BA';
+            }
+
+            // 3. ค้นหาส่วน Pickup Customer
+            let pickupCustomer = '';
+            for (let i = 0; i < lines.length; i++) {
+                const line = lines[i];
+                // จับคำว่า Pickup Customer (รองรับ OCR อ่านเพี้ยนเล็กน้อยเช่น Pick up Customer)
+                const pickupMatch = line.match(/pick\s*up\s*customer[\s:\-]*(.*)/i);
+                if (pickupMatch) {
+                    let extracted = pickupMatch[1].trim();
+                    // ถ้าชื่ออยู่บรรทัดถัดไป
+                    if (!extracted && lines[i + 1]) {
+                        extracted = lines[i + 1].trim();
+                    }
+                    // ตัดข้อความส่วนเกินหากติดหัวข้อถัดไป
+                    extracted = extracted.split(/(?:address|tel|phone|mobile|reason|parcel|weight|cod|qty)/i)[0].trim();
+                    pickupCustomer = extracted;
+                    break;
+                }
+            }
+
+            return {
+                parcelId: last5Digits,
+                reasonCode,
+                pickupCustomer
+            };
+        }
+
+        // จัดการเมื่อเลือกอัปโหลดรูปภาพ (รองรับหลายรูปพร้อมกัน)
+        const imageUploadInput = document.getElementById('image-upload-input');
+        const uploadTriggerBtn = document.getElementById('upload-trigger-btn');
+        const ocrProgressBox = document.getElementById('ocr-progress-box');
+        const ocrStatusTitle = document.getElementById('ocr-status-title');
+        const ocrCounter = document.getElementById('ocr-counter');
+        const ocrProgressBar = document.getElementById('ocr-progress-bar');
+        const ocrSubStatus = document.getElementById('ocr-sub-status');
+
+        uploadTriggerBtn.addEventListener('click', () => {
+            imageUploadInput.value = '';
+            imageUploadInput.click();
+        });
+
+        imageUploadInput.addEventListener('change', async (e) => {
+            const files = Array.from(e.target.files || []);
+            if (files.length === 0) return;
+
+            // แสดงกล่องสถานะ OCR
+            ocrProgressBox.classList.remove('hidden');
+            uploadTriggerBtn.disabled = true;
+            uploadTriggerBtn.classList.add('opacity-60');
+
+            let successCount = 0;
+
             try {
-                const docRef = doc(db, 'artifacts', appId, 'public', 'data', 'dhl_parcels', id);
-                await updateDoc(docRef, {
-                    displayCode: newCode,
-                    address: newAddress
-                });
-                closeEditModal();
-                showToast("อัปเดตข้อมูลเรียบร้อยแล้ว");
-            } catch (error) {
-                console.error("Update item error:", error);
-                showToast("บันทึกการแก้ไขไม่สำเร็จ");
+                // สร้าง Tesseract Worker (รองรับทั้งอังกฤษและไทย)
+                ocrSubStatus.textContent = 'กำลังเตรียมระบบอ่านตัวอักษร (OCR)...';
+                const worker = await Tesseract.createWorker('eng+tha');
+
+                for (let i = 0; i < files.length; i++) {
+                    const file = files[i];
+                    const currentNum = i + 1;
+                    const percent = Math.round(((i) / files.length) * 100);
+
+                    ocrStatusTitle.textContent = `กำลังอ่านรูปภาพที่ ${currentNum} จาก ${files.length}`;
+                    ocrCounter.textContent = `${currentNum}/${files.length}`;
+                    ocrProgressBar.style.width = `${Math.max(10, percent)}%`;
+                    ocrSubStatus.textContent = `กำลังสแกนไฟล์: ${file.name}`;
+
+                    try {
+                        const processedDataUrl = await preprocessImageForOCR(file);
+                        const { data: { text } } = await worker.recognize(processedDataUrl);
+                        
+                        const parsed = parseDHLText(text);
+                        await addNewParcelToDB(parsed);
+                        successCount++;
+                    } catch (imgErr) {
+                        console.error(`Error processing image ${file.name}:`, imgErr);
+                    }
+
+                    const donePercent = Math.round((currentNum / files.length) * 100);
+                    ocrProgressBar.style.width = `${donePercent}%`;
+                }
+
+                await worker.terminate();
+                showToast(`ดึงข้อมูลสำเร็จ ${successCount} จาก ${files.length} รูป`, '🎉');
+            } catch (err) {
+                console.error("OCR Worker Error:", err);
+                showToast('เกิดข้อผิดพลาดในการอ่านรูปภาพ', '❌');
+            } finally {
+                setTimeout(() => {
+                    ocrProgressBox.classList.add('hidden');
+                    uploadTriggerBtn.disabled = false;
+                    uploadTriggerBtn.classList.remove('opacity-60');
+                }, 600);
             }
-        };
+        });
 
-        window.executeClearAllData = async function() {
-            closeConfirmClearModal();
-            closeSettingsModal();
+        // ==================== การจัดการ Modal & ปุ่มต่างๆ ====================
 
-            if (isDemoMode) {
-                demoParcelsData = [];
-                renderList();
-                showToast("ล้างข้อมูลตัวอย่างแล้ว");
-                return;
-            }
+        // 1. ปุ่ม "เริ่มใช้งานของฉัน" (ออกจากโหมดตัวอย่าง)
+        startRealBtn.addEventListener('click', () => {
+            isDemoMode = false;
+            hasUserStartedRealMode = true;
+            window._manualDemoView = false;
+            renderApp();
+            showToast('พร้อมใช้งานจริงแล้ว! อัปโหลดรูปได้เลย', '🚀');
+        });
 
-            if (!db || !currentUser) return;
-            try {
-                showToast("กำลังล้างข้อมูลทั้งหมด...");
-                const parcelsColRef = collection(db, 'artifacts', appId, 'public', 'data', 'dhl_parcels');
-                const snapshot = await getDocs(parcelsColRef);
-                
-                const deletePromises = [];
-                snapshot.forEach((docSnap) => {
-                    deletePromises.push(deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'dhl_parcels', docSnap.id)));
-                });
-
-                await Promise.all(deletePromises);
-                hasUserDismissedDemo = true;
-                showToast("ล้างข้อมูลทั้งหมดเรียบร้อยแล้ว");
-            } catch (error) {
-                console.error("Clear all error:", error);
-                showToast("เกิดข้อผิดพลาดในการล้างข้อมูล");
-            }
-        };
-
-        window.renderList = function() {
-            const listContainer = document.getElementById('parcel-list');
-            const emptyState = document.getElementById('empty-state');
-            const searchInput = document.getElementById('search-input');
-            const clearSearchBtn = document.getElementById('clear-search-btn');
-            const queryText = searchInput.value.trim().toLowerCase();
-
-            if (queryText.length > 0) {
+        // 2. ช่องค้นหา
+        searchInput.addEventListener('input', (e) => {
+            searchQuery = e.target.value;
+            if (searchQuery.length > 0) {
                 clearSearchBtn.classList.remove('hidden');
             } else {
                 clearSearchBtn.classList.add('hidden');
             }
+            renderApp();
+        });
 
-            const sourceData = isDemoMode ? demoParcelsData : parcelsData;
+        clearSearchBtn.addEventListener('click', () => {
+            searchQuery = '';
+            searchInput.value = '';
+            clearSearchBtn.classList.add('hidden');
+            renderApp();
+        });
 
-            const filteredData = sourceData.filter(item => {
-                const codeMatch = (item.displayCode || '').toLowerCase().includes(queryText);
-                const addrMatch = (item.address || '').toLowerCase().includes(queryText);
-                return codeMatch || addrMatch;
-            });
+        // 3. Modal แก้ไข / เพิ่มรายการ
+        const editModal = document.getElementById('edit-modal');
+        const editForm = document.getElementById('edit-form');
+        const editModalTitle = document.getElementById('edit-modal-title');
+        const editItemIdInput = document.getElementById('edit-item-id');
+        const editParcelIdInput = document.getElementById('edit-parcel-id');
+        const editReasonSelect = document.getElementById('edit-reason-code');
+        const editCustomerInput = document.getElementById('edit-customer');
 
-            document.getElementById('total-count').textContent = sourceData.length;
-            document.getElementById('checked-count').textContent = sourceData.filter(i => i.checked).length;
+        function openEditModal(id = null) {
+            if (id) {
+                const list = isDemoMode ? demoParcels : realParcels;
+                const item = list.find(x => x.id === id);
+                if (!item) return;
 
-            if (sourceData.length === 0) {
-                listContainer.innerHTML = '';
-                emptyState.classList.remove('hidden');
-                return;
+                editModalTitle.textContent = 'แก้ไขข้อมูลพัสดุ';
+                editItemIdInput.value = item.id;
+                editParcelIdInput.value = item.parcelId || '';
+                editReasonSelect.value = item.reasonCode || '';
+                editCustomerInput.value = item.pickupCustomer || '';
             } else {
-                emptyState.classList.add('hidden');
+                editModalTitle.textContent = 'เพิ่มรายการพัสดุใหม่';
+                editItemIdInput.value = '';
+                editParcelIdInput.value = '';
+                editReasonSelect.value = '';
+                editCustomerInput.value = '';
             }
+            editModal.classList.remove('hidden');
+            setTimeout(() => editParcelIdInput.focus(), 100);
+        }
 
-            if (filteredData.length === 0) {
-                listContainer.innerHTML = `
-                    <div class="bg-white rounded-2xl p-6 text-center text-slate-500 border border-slate-200">
-                        ไม่พบรายการที่ตรงกับคำค้นหา "<strong>${escapeHTML(searchInput.value)}</strong>"
-                    </div>
-                `;
+        document.getElementById('manual-add-btn').addEventListener('click', () => openEditModal(null));
+        document.getElementById('close-edit-modal').addEventListener('click', () => editModal.classList.add('hidden'));
+        document.getElementById('cancel-edit-btn').addEventListener('click', () => editModal.classList.add('hidden'));
+
+        editForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const id = editItemIdInput.value;
+            const parcelId = editParcelIdInput.value.trim();
+            const reasonCode = editReasonSelect.value;
+            const pickupCustomer = editCustomerInput.value.trim();
+
+            if (!parcelId) return;
+
+            editModal.classList.add('hidden');
+
+            if (!id) {
+                // เพิ่มรายการใหม่
+                await addNewParcelToDB({ parcelId, reasonCode, pickupCustomer });
+                showToast('เพิ่มรายการเรียบร้อย', '✅');
                 return;
             }
 
-            listContainer.innerHTML = filteredData.map(item => {
-                const parts = (item.displayCode || '').split(' ');
-                const mainDigits = parts[0] || '';
-                const abbrBadge = parts.slice(1).join(' ');
+            // แก้ไขรายการเดิม
+            if (isDemoMode) {
+                demoParcels = demoParcels.map(item => 
+                    item.id === id ? { ...item, parcelId, reasonCode, pickupCustomer } : item
+                );
+                renderApp();
+                showToast('แก้ไขข้อมูลตัวอย่างแล้ว', '✏️');
+                return;
+            }
 
-                let badgeHTML = '';
-                if (abbrBadge) {
-                    let badgeColor = 'bg-rose-100 text-rose-800 border-rose-300';
-                    if (abbrBadge === 'RD') badgeColor = 'bg-red-100 text-red-800 border-red-300';
-                    if (abbrBadge === 'CM') badgeColor = 'bg-orange-100 text-orange-800 border-orange-300';
-                    if (abbrBadge === 'UC') badgeColor = 'bg-amber-100 text-amber-800 border-amber-300';
-                    if (abbrBadge === 'BA') badgeColor = 'bg-purple-100 text-purple-800 border-purple-300';
+            if (!currentUser || !db) return;
+            try {
+                const collectionName = `dhl_parcels_${roomId}`;
+                const docRef = doc(db, 'artifacts', appId, 'public', 'data', collectionName, id);
+                await updateDoc(docRef, {
+                    parcelId,
+                    reasonCode,
+                    pickupCustomer
+                });
+                showToast('บันทึกการแก้ไขแล้ว', '✅');
+            } catch (err) {
+                console.error("Edit save error:", err);
+                showToast('บันทึกไม่สำเร็จ กรุณาลองใหม่', '❌');
+            }
+        });
 
-                    badgeHTML = `<span class="ml-2 px-2.5 py-0.5 text-lg font-extrabold rounded-lg border ${badgeColor}">${escapeHTML(abbrBadge)}</span>`;
-                }
+        // 4. Modal ตั้งค่า (Settings)
+        const settingsModal = document.getElementById('settings-modal');
+        const confirmClearModal = document.getElementById('confirm-clear-modal');
 
-                const cardBg = item.checked 
-                    ? 'bg-emerald-50/70 border-emerald-300' 
-                    : 'bg-white border-slate-200';
+        document.getElementById('settings-btn').addEventListener('click', () => {
+            settingsModal.classList.remove('hidden');
+        });
+        document.getElementById('close-settings-modal').addEventListener('click', () => {
+            settingsModal.classList.add('hidden');
+        });
 
-                const textStyle = item.checked 
-                    ? 'text-slate-500 line-through decoration-emerald-600/50 decoration-2' 
-                    : 'text-slate-900';
+        // ปุ่มดูข้อมูลตัวอย่างอีกครั้ง
+        document.getElementById('view-demo-again-btn').addEventListener('click', () => {
+            settingsModal.classList.add('hidden');
+            isDemoMode = true;
+            window._manualDemoView = true;
+            renderApp();
+            showToast('แสดงข้อมูลตัวอย่างแล้ว', '👀');
+        });
 
-                return `
-                    <div class="rounded-2xl p-4 sm:p-5 border-2 shadow-xs transition-all ${cardBg}">
-                        <div class="flex items-center justify-between gap-3 pb-3 border-b border-slate-100">
-                            <label class="flex items-center gap-3.5 cursor-pointer flex-1 select-none">
-                                <input type="checkbox" class="custom-checkbox" 
-                                    ${item.checked ? 'checked' : ''} 
-                                    onchange="toggleParcelCheck('${item.id}', this.checked)">
-                                <div class="flex items-center flex-wrap">
-                                    <span class="text-2xl sm:text-3xl font-extrabold tracking-wider ${textStyle}">
-                                        ${escapeHTML(mainDigits)}
-                                    </span>
-                                    ${badgeHTML}
-                                </div>
-                            </label>
+        // ปุ่มเปิด Pop-up ยืนยันล้างข้อมูลทั้งหมด
+        document.getElementById('clear-all-trigger-btn').addEventListener('click', () => {
+            settingsModal.classList.add('hidden');
+            confirmClearModal.classList.remove('hidden');
+        });
 
-                            <div class="flex items-center gap-1.5">
-                                <button onclick="openEditModal('${item.id}')" class="p-2.5 text-slate-500 hover:text-blue-600 hover:bg-blue-50 active:scale-95 rounded-xl transition-all" title="แก้ไข">
-                                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path>
-                                    </svg>
-                                </button>
-                                <button onclick="deleteParcelItem('${item.id}')" class="p-2.5 text-slate-500 hover:text-red-600 hover:bg-red-50 active:scale-95 rounded-xl transition-all" title="ลบรายการ">
-                                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>
-                                    </svg>
-                                </button>
-                            </div>
-                        </div>
+        document.getElementById('cancel-clear-all-btn').addEventListener('click', () => {
+            confirmClearModal.classList.add('hidden');
+        });
 
-                        <div class="pt-3 text-base sm:text-lg leading-relaxed whitespace-pre-line ${item.checked ? 'text-slate-500' : 'text-slate-700'}">
-                            ${escapeHTML(item.address)}
-                        </div>
-                    </div>
-                `;
-            }).join('');
-        };
+        // ยืนยันล้างข้อมูลทั้งหมดออกจากฐานข้อมูลจริง
+        document.getElementById('confirm-clear-all-btn').addEventListener('click', async () => {
+            confirmClearModal.classList.add('hidden');
 
-        window.clearSearch = function() {
-            document.getElementById('search-input').value = '';
-            renderList();
-        };
+            if (isDemoMode) {
+                demoParcels = [];
+                renderApp();
+                showToast('ล้างข้อมูลตัวอย่างแล้ว', '🗑️');
+                return;
+            }
 
-        window.openSettingsModal = function() {
-            document.getElementById('settings-modal').classList.remove('hidden');
-        };
+            if (!currentUser || !db) return;
+            try {
+                const collectionName = `dhl_parcels_${roomId}`;
+                const parcelsColRef = collection(db, 'artifacts', appId, 'public', 'data', collectionName);
+                const snapshot = await getDocs(parcelsColRef);
 
-        window.closeSettingsModal = function() {
-            document.getElementById('settings-modal').classList.add('hidden');
-        };
+                const batch = writeBatch(db);
+                snapshot.forEach((docSnap) => {
+                    batch.delete(docSnap.ref);
+                });
+                await batch.commit();
 
-        window.openConfirmClearModal = function() {
-            document.getElementById('confirm-clear-modal').classList.remove('hidden');
-        };
+                hasUserStartedRealMode = true;
+                isDemoMode = false;
+                showToast('ล้างข้อมูลทั้งหมดเรียบร้อยแล้ว', '🗑️');
+            } catch (err) {
+                console.error("Clear all error:", err);
+                showToast('เกิดข้อผิดพลาดในการลบข้อมูล', '❌');
+            }
+        });
 
-        window.closeConfirmClearModal = function() {
-            document.getElementById('confirm-clear-modal').classList.add('hidden');
-        };
+        // 5. คัดลอกลิงก์แชร์เพื่อซิงค์กับเครื่องอื่น (ใช้ document.execCommand('copy') ตามข้อกำหนด iframe)
+        function copyShareLink() {
+            const url = new URL(window.location.href);
+            url.hash = roomId;
+            const shareUrl = url.toString();
 
-        function showToast(message) {
-            const toast = document.getElementById('toast-box');
-            toast.textContent = message;
-            toast.classList.remove('opacity-0');
-            setTimeout(() => {
-                toast.classList.add('opacity-0');
-            }, 3000);
+            const tempInput = document.createElement('input');
+            tempInput.value = shareUrl;
+            document.body.appendChild(tempInput);
+            tempInput.select();
+            tempInput.setSelectionRange(0, 99999);
+            try {
+                document.execCommand('copy');
+                showToast('คัดลอกลิงก์ซิงค์แล้ว ส่งให้เครื่องอื่นได้เลย!', '🔗');
+            } catch (e) {
+                showToast('ไม่สามารถคัดลอกอัตโนมัติได้', '⚠️');
+            }
+            document.body.removeChild(tempInput);
         }
 
-        function escapeHTML(str) {
+        document.getElementById('share-btn').addEventListener('click', copyShareLink);
+        document.getElementById('copy-link-settings-btn').addEventListener('click', copyShareLink);
+
+        // ป้องกัน XSS เมื่อแสดงข้อความบนหน้าเว็บ
+        function escapeHtml(str) {
             if (!str) return '';
-            return str.replace(/[&<>'"]/g, tag => ({
-                '&': '&amp;',
-                '<': '&lt;',
-                '>': '&gt;',
-                "'": '&#39;',
-                '"': '&quot;'
-            }[tag]));
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#039;');
         }
 
+        // เริ่มทำงานเมื่อโหลดหน้าเว็บเสร็จสมบูรณ์
         window.addEventListener('DOMContentLoaded', initApp);
     </script>
+// Import the functions you need from the SDKs you need
+import { initializeApp } from "firebase/app";
+import { getAnalytics } from "firebase/analytics";
+// TODO: Add SDKs for Firebase products that you want to use
+// https://firebase.google.com/docs/web/setup#available-libraries
+
+// Your web app's Firebase configuration
+// For Firebase JS SDK v7.20.0 and later, measurementId is optional
+const firebaseConfig = {
+  apiKey: "AIzaSyCflSEHK8foV0d5puZeaFyByzLHAikYOr4",
+  authDomain: "dhl-parcel-id.firebaseapp.com",
+  projectId: "dhl-parcel-id",
+  storageBucket: "dhl-parcel-id.firebasestorage.app",
+  messagingSenderId: "360820253973",
+  appId: "1:360820253973:web:ed5adf45f2f2cf7d13f51c",
+  measurementId: "G-6CJZEBJNLH"
+};
+
+// Initialize Firebase
+const app = initializeApp(firebaseConfig);
+const analytics = getAnalytics(app);
 </body>
 </html>
