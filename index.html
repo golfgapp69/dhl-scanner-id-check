@@ -1,893 +1,429 @@
 <!DOCTYPE html>
 <html lang="th">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>ระบบตรวจเช็กพัสดุ DHL (OCR & Real-time)</title>
-    <!-- Tailwind CSS -->
-    <script src="https://tailwindcss.com"></script>
-    <!-- Tesseract.js สำหรับอ่านข้อความจากรูปภาพ (OCR) -->
-    <script src="https://jsdelivr.net"></script>
-    <!-- Google Fonts: Sarabun -->
-    <link rel="preconnect" href="https://googleapis.com">
-    <link rel="preconnect" href="https://gstatic.com" crossorigin>
-    <link href="https://googleapis.com" rel="stylesheet">
-
-    <style>
-        * {
-            font-family: 'Sarabun', sans-serif !important;
-        }
-
-        body {
-            background-color: #f4f6f9;
-            color: #1e293b;
-            -webkit-tap-highlight-color: transparent;
-        }
-
-        /* แอนิเมชันแมวดำวิ่ง */
-        @keyframes catRun {
-            0%, 100% { transform: translateY(0px) rotate(0deg); }
-            25% { transform: translateY(-10px) rotate(-6deg); }
-            50% { transform: translateY(0px) rotate(0deg); }
-            75% { transform: translateY(-8px) rotate(6deg); }
-        }
-        @keyframes roadMove {
-            0% { stroke-dashoffset: 40; }
-            100% { stroke-dashoffset: 0; }
-        }
-        .animate-cat-run {
-            animation: catRun 0.6s infinite ease-in-out;
-            transform-origin: center;
-        }
-        .animate-road {
-            stroke-dasharray: 10 10;
-            animation: roadMove 0.5s infinite linear;
-        }
-
-        /* Custom Checkbox ขนาดใหญ่กดง่าย */
-        .custom-checkbox {
-            appearance: none;
-            -webkit-appearance: none;
-            width: 34px;
-            height: 34px;
-            border: 3px solid #cbd5e1;
-            border-radius: 10px;
-            background-color: #ffffff;
-            cursor: pointer;
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            transition: all 0.2s ease;
-            flex-shrink: 0;
-        }
-        .custom-checkbox:checked {
-            background-color: #16a34a;
-            border-color: #16a34a;
-        }
-        .custom-checkbox:checked::after {
-            content: '';
-            width: 10px;
-            height: 18px;
-            border: solid white;
-            border-width: 0 4px 4px 0;
-            transform: rotate(45deg);
-            margin-bottom: 3px;
-        }
-
-        /* ปรับแต่ง Scrollbar */
-        ::-webkit-scrollbar {
-            width: 6px;
-        }
-        ::-webkit-scrollbar-track {
-            background: #f1f5f9;
-        }
-        ::-webkit-scrollbar-thumb {
-            background: #cbd5e1;
-            border-radius: 10px;
-        }
-    </style>
-</head>
-<body class="min-h-screen flex flex-col pb-24">
-
-    <!-- ==================== 1. หน้าจอโหลดข้อมูล (แอนิเมชันแมวดำวิ่ง) ==================== -->
-    <div id="loading-screen" class="fixed inset-0 bg-slate-50 z-50 flex flex-col items-center justify-center p-6 transition-opacity duration-300">
-        <div class="relative w-36 h-36 flex flex-col items-center justify-center">
-            <svg class="w-28 h-28 animate-cat-run" viewBox="0 0 120 120" fill="none" xmlns="http://w3.org">
-                <path d="M22 68C10 60 8 42 18 35" stroke="#1e293b" stroke-width="7" stroke-linecap="round"/>
-                <ellipse cx="55" cy="68" rx="28" ry="16" fill="#1e293b"/>
-                <path d="M35 78L22 95" stroke="#1e293b" stroke-width="7" stroke-linecap="round"/>
-                <path d="M45 80L38 98" stroke="#1e293b" stroke-width="7" stroke-linecap="round"/>
-                <path d="M72 78L88 94" stroke="#1e293b" stroke-width="7" stroke-linecap="round"/>
-                <path d="M78 74L96 86" stroke="#1e293b" stroke-width="7" stroke-linecap="round"/>
-                <circle cx="84" cy="48" r="17" fill="#1e293b"/>
-                <path d="M71 36L73 20L83 32Z" fill="#1e293b"/>
-                <path d="M86 32L96 20L98 36Z" fill="#1e293b"/>
-                <circle cx="91" cy="46" r="3" fill="#facc15"/>
-                <circle cx="92" cy="46" r="1.2" fill="#000"/>
-                <circle cx="99" cy="50" r="2" fill="#f472b6"/>
-                <path d="M96 53L108 51M96 55L107 57" stroke="#64748b" stroke-width="1.5" stroke-linecap="round"/>
-            </svg>
-            <svg class="w-32 h-4 -mt-2" viewBox="0 0 120 10">
-                <line x1="0" y1="5" x2="120" y2="5" stroke="#94a3b8" stroke-width="3" stroke-linecap="round" class="animate-road"/>
-            </svg>
-        </div>
-        <h2 class="text-2xl font-bold text-slate-800 mt-4 tracking-wide">กำลังโหลดข้อมูล...</h2>
-        <p class="text-slate-500 text-base mt-1">กำลังซิงก์รายการพัสดุของคุณ</p>
-    </div>
-
-    <!-- ==================== 2. แถบแจ้งเตือนโหมดตัวอย่าง ==================== -->
-    <div id="demo-banner" class="hidden bg-amber-300 border-b-2 border-amber-400 px-4 py-3.5 shadow-sm sticky top-0 z-30">
-        <div class="max-w-2xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3">
-            <div class="flex items-center gap-2.5 text-amber-950 font-semibold text-base sm:text-lg text-center sm:text-left">
-                <span class="text-2xl">⚠️</span>
-                <span>นี่คือข้อมูลตัวอย่าง ยังไม่ใช่ข้อมูลของคุณ</span>
-            </div>
-            <button onclick="startMyRealMode()" class="w-full sm:w-auto bg-slate-900 hover:bg-slate-800 active:scale-95 text-white font-bold text-lg px-6 py-2.5 rounded-xl shadow-md transition-all cursor-pointer">
-                เริ่มใช้งานของฉัน
-            </button>
-        </div>
-    </div>
-
-    <!-- ==================== 3. ส่วนหัวแอปพลิเคชัน (Header) ==================== -->
-    <header class="bg-white border-b border-slate-200 px-4 py-4 shadow-xs">
-        <div class="max-w-2xl mx-auto flex items-center justify-between">
-            <div class="flex items-center gap-3">
-                <div class="bg-amber-400 text-red-700 font-black px-3 py-1.5 rounded-xl text-xl tracking-tighter shadow-xs border border-amber-500/30">
-                    DHL
-                </div>
-                <div>
-                    <h1 class="text-xl font-bold text-slate-800 leading-tight">เช็กพัสดุจากรูปภาพ</h1>
-                    <div class="flex items-center gap-1.5 text-xs font-medium text-emerald-600" id="sync-status">
-                        <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                        <span>ซิงก์ข้อมูลเรียลไทม์พร้อมใช้งาน</span>
-                    </div>
-                </div>
-            </div>
-            
-            <button onclick="openSettingsModal()" class="p-3 bg-slate-100 hover:bg-slate-200 active:scale-95 text-slate-700 rounded-xl transition-all" aria-label="ตั้งค่า">
-                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"></path>
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path>
-                </svg>
-            </button>
-        </div>
-    </header>
-
-    <!-- ==================== 4. เนื้อหาหลัก (Main Content) ==================== -->
-    <main class="flex-1 max-w-2xl w-full mx-auto px-4 pt-5 space-y-5">
-
-        <!-- ปุ่มอัปโหลดรูปภาพขนาดใหญ่ -->
-        <div class="bg-white p-4 rounded-2xl shadow-xs border border-slate-200">
-            <label for="image-upload" class="flex flex-col items-center justify-center w-full py-5 px-4 bg-blue-50 hover:bg-blue-100/80 active:bg-blue-100 border-2 border-dashed border-blue-400 rounded-xl cursor-pointer transition-all">
-                <div class="bg-blue-600 text-white p-3 rounded-full shadow-sm mb-2">
-                    <svg class="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"></path>
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"></path>
-                    </svg>
-                </div>
-                <span class="text-lg font-bold text-blue-900">เลือกรูปภาพ / ถ่ายรูปใบปะหน้า</span>
-                <span class="text-sm text-blue-700 mt-0.5 text-center">เลือกได้หลายรูปพร้อมกัน ระบบจะดึงรหัส 5 หลักท้ายให้อัตโนมัติ</span>
-            </label>
-            <input id="image-upload" type="file" accept="image/*" multiple class="hidden" onchange="handleImageUpload(event)">
-            
-            <!-- แถบแสดงความคืบหน้าขณะประมวลผล OCR -->
-            <div id="ocr-progress-box" class="hidden mt-4 bg-slate-50 p-4 rounded-xl border border-slate-200">
-                <div class="flex items-center justify-between text-base font-semibold text-slate-700 mb-2">
-                    <span id="ocr-status-text">กำลังอ่านข้อมูลจากรูปภาพ...</span>
-                    <span id="ocr-percent" class="text-blue-600 font-bold">0%</span>
-                </div>
-                <div class="w-full bg-slate-200 rounded-full h-3 overflow-hidden">
-
-
-                    <div id="ocr-progress-bar" class="bg-blue-600 h-3 rounded-full transition-all duration-300" style="width: 0%"></div>
-                </div>
-            </div>
-        </div>
-
-        <!-- ช่องค้นหาและสรุปจำนวนรายการ -->
-        <div class="space-y-3">
-            <div class="relative">
-                <input type="text" id="search-input" oninput="renderList()" placeholder="ค้นหาเลข 6 หลัก, ตัวย่อ (RD, CM, UC, BA) หรือชื่อที่อยู่..." 
-                    class="w-full bg-white text-lg text-slate-800 placeholder-slate-400 pl-12 pr-10 py-3.5 rounded-2xl border border-slate-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none shadow-xs">
-                <svg class="w-6 h-6 text-slate-400 absolute left-4 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path>
-                </svg>
-                <button id="clear-search-btn" onclick="clearSearch()" class="hidden absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1">
-                    ✕
-                </button>
-            </div>
-
-            <!-- แถบสถิติย่อ -->
-            <div class="flex items-center justify-between px-1 text-sm font-medium text-slate-600">
-                <span>ทั้งหมด <strong id="total-count" class="text-slate-900 text-base">0</strong> รายการ</span>
-                <span>ตรวจแล้ว <strong id="checked-count" class="text-emerald-600 text-base">0</strong> รายการ</span>
-            </div>
-        </div>
-
-        <!-- รายการพัสดุ (แสดงผลทีละชุด) -->
-        <div id="parcel-list" class="space-y-3.5">
-            <!-- รายการจะถูกสร้างด้วย JavaScript -->
-        </div>
-
-        <!-- หน้าจอว่างเปล่าเมื่อยังไม่มีข้อมูล (Empty State) -->
-        <div id="empty-state" class="hidden bg-white rounded-2xl p-8 text-center border border-slate-200 shadow-xs space-y-4">
-            <div class="w-20 h-20 bg-slate-100 text-slate-400 rounded-full flex items-center justify-center mx-auto text-4xl">
-                📦
-            </div>
-            <h3 class="text-xl font-bold text-slate-800">ยังไม่มีรายการพัสดุ</h3>
-            <p class="text-base text-slate-600 leading-relaxed">
-                เริ่มต้นใช้งานง่ายๆ เพียงกดปุ่มสีฟ้าด้านบน <br>
-                <strong>"เลือกรูปภาพ / ถ่ายรูปใบปะหน้า"</strong> <br>
-                ระบบจะดึงรหัส 6 หลักสุดท้าย สถานะ และชื่อ-ที่อยู่ให้อัตโนมัติทันที
-            </p>
-        </div>
-
-    </main>
-
-    <!-- ==================== 5. Modal แก้ไขข้อมูลรายการ ==================== -->
-    <div id="edit-modal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-40 flex items-center justify-center p-4">
-        <div class="bg-white w-full max-w-md rounded-2xl p-6 shadow-xl space-y-4">
-            <h3 class="text-xl font-bold text-slate-800">แก้ไขข้อมูลพัสดุ</h3>
-            <input type="hidden" id="edit-item-id">
-            
-            <div>
-                <label class="block text-sm font-semibold text-slate-700 mb-1">เลข 6 หลักสุดท้าย + ตัวย่อสถานะ (ถ้ามี)</label>
-                <input type="text" id="edit-parcel-code" class="w-full text-xl font-bold text-slate-900 bg-slate-50 border border-slate-300 rounded-xl px-4 py-3 focus:border-blue-500 outline-none" placeholder="เช่น 849201 RD">
-                <p class="text-xs text-slate-500 mt-1">ตัวย่อ: RD = Refused Delivery, CM = Customer moved, UC = Uncontactable, BA = Bad address</p>
-            </div>
-
-            <div>
-                <label class="block text-sm font-semibold text-slate-700 mb-1">ชื่อและที่อยู่ (Names and Addresses)</label>
-                <textarea id="edit-address" rows="4" class="w-full text-base text-slate-800 bg-slate-50 border border-slate-300 rounded-xl p-3.5 focus:border-blue-500 outline-none" placeholder="ระบุชื่อผู้รับและที่อยู่..."></textarea>
-            </div>
-
-            <div class="flex gap-3 pt-2">
-                <button onclick="closeEditModal()" class="flex-1 py-3 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-base rounded-xl transition-all">
-                    ยกเลิก
-                </button>
-                <button onclick="saveEditedItem()" class="flex-1 py-3 bg-blue-600 hover:bg-blue-700 text-white font-bold text-base rounded-xl shadow-sm transition-all">
-                    บันทึกการแก้ไข
-                </button>
-            </div>
-        </div>
-    </div>
-
-    <!-- ==================== 6. Modal หน้าตั้งค่า ==================== -->
-    <div id="settings-modal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-40 flex items-center justify-center p-4">
-        <div class="bg-white w-full max-w-md rounded-2xl p-6 shadow-xl space-y-5">
-            <div class="flex items-center justify-between border-b border-slate-100 pb-3">
-                <h3 class="text-xl font-bold text-slate-800">ตั้งค่าระบบ</h3>
-                <button onclick="closeSettingsModal()" class="text-slate-400 hover:text-slate-700 text-2xl leading-none">&times;</button>
-            </div>
-
-            <div class="space-y-3">
-                <!-- ปุ่มดูข้อมูลตัวอย่างอีกครั้ง -->
-                <button onclick="triggerDemoModeAgain()" class="w-full flex items-center justify-between p-4 bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-900 font-semibold text-base rounded-xl transition-all">
-                    <span class="flex items-center gap-2.5">
-                        <span class="text-xl">👁️</span>
-                        <span>ดูข้อมูลตัวอย่างอีกครั้ง</span>
-                    </span>
-                    <span>&rarr;</span>
-                </button>
-
-                <!-- ปุ่มล้างข้อมูลทั้งหมด -->
-                <button onclick="openConfirmClearModal()" class="w-full flex items-center justify-between p-4 bg-red-50 hover:bg-red-100 border border-red-200 text-red-700 font-semibold text-base rounded-xl transition-all">
-                    <span class="flex items-center gap-2.5">
-                        <span class="text-xl">🗑️</span>
-                        <span>ล้างข้อมูลทั้งหมดในฐานข้อมูล</span>
-                    </span>
-                    <span>&rarr;</span>
-                </button>
-            </div>
-
-            <div class="bg-slate-50 p-3.5 rounded-xl text-xs text-slate-500 space-y-1">
-                <p class="font-semibold text-slate-700">คำอธิบายตัวย่อสถานะอัตโนมัติ:</p>
-                <p>• <strong>RD</strong> = Refused Delivery (ผู้รับปฏิเสธรับพัสดุ)</p>
-                <p>• <strong>CM</strong> = Customer moved (ผู้รับย้ายที่อยู่)</p>
-                <p>• <strong>UC</strong> = Uncontactable (ไม่สามารถติดต่อผู้รับได้)</p>
-                <p>• <strong>BA</strong> = Bad address (ที่อยู่ไม่ถูกต้อง/ไม่ชัดเจน)</p>
-            </div>
-
-            <button onclick="closeSettingsModal()" class="w-full py-3 bg-slate-800 text-white font-bold text-base rounded-xl">
-                ปิดหน้าต่าง
-            </button>
-        </div>
-    </div>
-
-    <!-- ==================== 7. Modal ยืนยันการล้างข้อมูลทั้งหมด (แทน confirm()) ==================== -->
-    <div id="confirm-clear-modal" class="hidden fixed inset-0 bg-slate-900/70 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-        <div class="bg-white w-full max-w-sm rounded-2xl p-6 shadow-2xl text-center space-y-4">
-            <div class="w-16 h-16 bg-red-100 text-red-600 rounded-full flex items-center justify-center mx-auto text-3xl">
-                ⚠️
-            </div>
-            <h3 class="text-xl font-bold text-slate-900">ยืนยันการล้างข้อมูลทั้งหมด?</h3>
-            <p class="text-base text-slate-600">
-                รายการพัสดุทั้งหมดในฐานข้อมูลจะถูกลบออกอย่างถาวรและหายไปจากทุกเครื่องที่เชื่อมต่ออยู่
-            </p>
-            <div class="flex gap-3 pt-2">
-                <button onclick="closeConfirmClearModal()" class="flex-1 py-3 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-base rounded-xl">
-                    ยกเลิก
-                </button>
-                <button onclick="executeClearAllData()" class="flex-1 py-3 bg-red-600 hover:bg-red-700 text-white font-bold text-base rounded-xl shadow-sm">
-                    ยืนยัน ลบทั้งหมด
-                </button>
-            </div>
-        </div>
-    </div>
-
-    <!-- ==================== 8. กล่องแจ้งเตือน Toast Message ==================== -->
-    <div id="toast-box" class="fixed bottom-6 left-1/2 -translate-x-1/2 bg-slate-900 text-white px-5 py-3 rounded-full shadow-lg text-base font-medium z-50 transition-all duration-300 opacity-0 pointer-events-none">
-        ข้อความแจ้งเตือน
-    </div>
-
-    <!-- ==================== 9. Firebase SDK & Application Logic ==================== -->
-    <script type="module">
-        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
-        import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-        import { 
-            getFirestore, collection, doc, addDoc, updateDoc, deleteDoc, 
-            onSnapshot, getDocs 
-        } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
-
-        const manualFirebaseConfig = {
-            apiKey: "AIzaSyCflSEHK8foV0d5puZeaFyByzLHAikYOr4",
-            authDomain: "dhl-parcel-id.firebaseapp.com",
-            projectId: "dhl-parcel-id",
-            storageBucket: "dhl-parcel-id.firebasestorage.app",
-            messagingSenderId: "360820253973",
-            appId: "1:360820253973:web:ed5adf45f2f2cf7d13f51c",
-            measurementId: "G-6CJZEBJNLH"
-        };
-
-        const firebaseConfig = manualFirebaseConfig;
-        const appId = 'dhl-parcel-id';
-
-        let db = null;
-        let auth = null;
-        let currentUser = null;
-        let parcelsData = [];
-        let demoParcelsData = [];
-        let isDemoMode = false;
-        let hasUserDismissedDemo = false;
-        let unsubscribeSnapshot = null;
-
-        const INITIAL_DEMO_ITEMS = [
-            {
-                id: 'demo-1',
-                displayCode: '849201 RD',
-                address: 'คุณอภิชา อัมพรชูกิจ\n123/45 หมู่บ้านสุขสันต์ ซอยลาดพร้าว 71 แขวงสะพานสอง เขตวังทองหลาง กรุงเทพฯ 10310',
-                checked: false,
-                createdAt: Date.now() - 3000
-            },
-            {
-                id: 'demo-2',
-                displayCode: '391044 UC',
-                address: 'นางสาววิภาดา รักเรียน\n88/9 คอนโดเดอะพาร์ค ถนนพระราม 4 แขวงคลองเตย เขตคลองเตย กรุงเทพฯ 10110',
-                checked: true,
-                createdAt: Date.now() - 2000
-            },
-            {
-                id: 'demo-3',
-                displayCode: '572819',
-                address: 'บริษัท เอสพี โลจิสติกส์ จำกัด\n999 ถนนบางนา-ตราด กม.12 ต.บางพลีใหญ่ อ.บางพลี จ.สมุทรปราการ 10540',
-                checked: false,
-                createdAt: Date.now() - 1000
-            }
-        ];
-
-        async function initApp() {
-            try {
-                const app = initializeApp(firebaseConfig);
-                auth = getAuth(app);
-                db = getFirestore(app);
-
-                const userCred = await signInAnonymously(auth);
-                currentUser = userCred.user;
-
-                setupRealtimeListener();
-            } catch (error) {
-                console.error("เกิดข้อผิดพลาดในการเชื่อมต่อ Firebase:", error);
-                hideLoadingScreen();
-                enableDemoMode();
-                showToast("เชื่อมต่อฐานข้อมูลไม่สำเร็จ กำลังแสดงโหมดตัวอย่าง");
-            }
-        }
-
-        function setupRealtimeListener() {
-            if (!currentUser || !db) return;
-
-            const parcelsColRef = collection(db, 'artifacts', appId, 'public', 'data', 'dhl_parcels');
-
-            unsubscribeSnapshot = onSnapshot(parcelsColRef, (snapshot) => {
-                const items = [];
-                snapshot.forEach((docSnap) => {
-                    items.push({
-                        id: docSnap.id,
-                        ...docSnap.data()
-                    });
-                });
-
-                items.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-                parcelsData = items;
-
-                if (parcelsData.length === 0 && !hasUserDismissedDemo) {
-                    enableDemoMode();
-                } else {
-                    if (parcelsData.length > 0) {
-                        isDemoMode = false;
-                        document.getElementById('demo-banner').classList.add('hidden');
-                    }
-                    renderList();
-                }
-
-                hideLoadingScreen();
-            }, (error) => {
-                console.error("Firestore onSnapshot Error:", error);
-                hideLoadingScreen();
-                enableDemoMode();
-                if (error.code === 'permission-denied') {
-                    showToast("⚠️ กรุณาเปิดสิทธิ์ Rules ใน Firestore Database บน Firebase Console");
-                } else {
-                    showToast("เกิดข้อผิดพลาดในการซิงก์ข้อมูล");
-                }
-            });
-        }
-
-        function hideLoadingScreen() {
-            const loader = document.getElementById('loading-screen');
-            loader.style.opacity = '0';
-            setTimeout(() => {
-                loader.classList.add('hidden');
-            }, 300);
-        }
-
-        function enableDemoMode() {
-            isDemoMode = true;
-            demoParcelsData = JSON.parse(JSON.stringify(INITIAL_DEMO_ITEMS));
-            document.getElementById('demo-banner').classList.remove('hidden');
-            renderList();
-        }
-
-        window.startMyRealMode = function() {
-            isDemoMode = false;
-            hasUserDismissedDemo = true;
-            demoParcelsData = [];
-            document.getElementById('demo-banner').classList.add('hidden');
-            renderList();
-            showToast("พร้อมใช้งานแล้ว! อัปโหลดรูปภาพใบปะหน้าได้เลย");
-        };
-
-        window.triggerDemoModeAgain = function() {
-            closeSettingsModal();
-            hasUserDismissedDemo = false;
-            enableDemoMode();
-            showToast("กำลังแสดงข้อมูลตัวอย่าง");
-        };
-
-        window.handleImageUpload = async function(event) {
-            const files = event.target.files;
-            if (!files || files.length === 0) return;
-
-            if (isDemoMode) {
-                isDemoMode = false;
-                hasUserDismissedDemo = true;
-                demoParcelsData = [];
-                document.getElementById('demo-banner').classList.add('hidden');
-            }
-
-            const progressBox = document.getElementById('ocr-progress-box');
-            const statusText = document.getElementById('ocr-status-text');
-            const percentText = document.getElementById('ocr-percent');
-            const progressBar = document.getElementById('ocr-progress-bar');
-
-            progressBox.classList.remove('hidden');
-            let successCount = 0;
-
-            try {
-                statusText.textContent = "กำลังเตรียมระบบอ่านภาษาไทยและอังกฤษ...";
-                percentText.textContent = "5%";
-                progressBar.style.width = "5%";
-
-                const worker = await Tesseract.createWorker('eng+tha');
-
-                for (let i = 0; i < files.length; i++) {
-                    const file = files[i];
-                    const currentStep = Math.round(((i) / files.length) * 90) + 5;
-                    statusText.textContent = `กำลังอ่านรูปภาพที่ ${i + 1} จาก ${files.length}...`;
-                    percentText.textContent = `${currentStep}%`;
-                    progressBar.style.width = `${currentStep}%`;
-
-                    const { data: { text } } = await worker.recognize(file);
-                    console.log(`OCR Result [${file.name}]:\n`, text);
-
-                    const extracted = parseDHLText(text);
-                    await addNewParcelToDB(extracted.displayCode, extracted.address);
-                    successCount++;
-                }
-
-                await worker.terminate();
-
-                progressBar.style.width = "100%";
-                percentText.textContent = "100%";
-                statusText.textContent = `ประมวลผลสำเร็จ ${successCount} รูปภาพ!`;
-
-                setTimeout(() => {
-                    progressBox.classList.add('hidden');
-                    progressBar.style.width = "0%";
-                }, 1500);
-
-                showToast(`เพิ่มรายการพัสดุสำเร็จ ${successCount} รายการ`);
-            } catch (err) {
-                console.error("OCR Error:", err);
-                progressBox.classList.add('hidden');
-                showToast("เกิดข้อผิดพลาดในการอ่านรูปภาพ กรุณาลองใหม่");
-            } finally {
-                event.target.value = '';
-            }
-        };
-
-        function parseDHLText(rawText) {
-            const lines = rawText.split('\n').map(l => l.trim()).filter(l => l.length > 0);
-
-            let last6Digits = "";
-
-            for (let i = 0; i < lines.length; i++) {
-                const line = lines[i];
-                if (/parcel\s*id|waybill|dhl\s*id|shipment/i.test(line)) {
-                    let digits = line.replace(/\D/g, '');
-                    if (digits.length < 6 && i + 1 < lines.length) {
-                        digits += lines[i + 1].replace(/\D/g, '');
-                    }
-                    if (digits.length >= 6) {
-                        last6Digits = digits.slice(-6);
-                        break;
-                    }
-                }
-            }
-
-            if (!last6Digits) {
-                const numberMatches = rawText.match(/\b\d{8,16}\b/g);
-                if (numberMatches && numberMatches.length > 0) {
-                    last6Digits = numberMatches[0].slice(-6);
-                } else {
-                    const sixDigitMatch = rawText.match(/\b\d{6}\b/);
-                    last6Digits = sixDigitMatch ? sixDigitMatch[0] : "ไม่พบรหัส";
-                }
-            }
-
-            let reasonAbbr = "";
-            if (/refused\s*delivery/i.test(rawText)) {
-                reasonAbbr = "RD";
-            } else if (/customer\s*moved/i.test(rawText)) {
-                reasonAbbr = "CM";
-            } else if (/uncontactable/i.test(rawText)) {
-                reasonAbbr = "UC";
-            } else if (/bad\s*address/i.test(rawText)) {
-                reasonAbbr = "BA";
-            }
-
-            const displayCode = reasonAbbr ? `${last6Digits} ${reasonAbbr}` : last6Digits;
-
-            let addressLines = [];
-            let captureAddress = false;
-
-            for (let i = 0; i < lines.length; i++) {
-                const line = lines[i];
-
-                if (/names?\s*(and|&)\s*address(es)?|recipient|receiver|ship\s*to|ผู้รับ/i.test(line)) {
-                    captureAddress = true;
-                    const cleaned = line.replace(/names?\s*(and|&)\s*address(es)?\s*:?|recipient\s*:?|receiver\s*:?|ship\s*to\s*:?/i, '').trim();
-                    if (cleaned.length > 2) addressLines.push(cleaned);
-                    continue;
-                }
-
-                if (captureAddress) {
-                    if (/primary\s*failure|undelivered|parcel\s*id|weight|cod|signature|remarks|status|date|time|scan/i.test(line)) {
-                        break;
-                    }
-                    addressLines.push(line);
-                    if (addressLines.length >= 4) break;
-                }
-            }
-
-            if (addressLines.length === 0) {
-                const filteredLines = lines.filter(line => {
-                    const isSystemWord = /dhl|parcel|express|ecommerce|primary|failure|reason|undelivered|refused|moved|uncontactable|bad address|status|scan|date/i.test(line);
-                    const hasThaiOrZip = /[\u0E00-\u0E7F]/.test(line) || /\b\d{5}\b/.test(line);
-                    return !isSystemWord && hasThaiOrZip && line.length > 4;
-                });
-                addressLines = filteredLines.slice(0, 3);
-            }
-
-            const cleanedAddressLines = addressLines
-                .map(line => line.replace(/[^\u0E00-\u0E7Fa-zA-Z0-9\s\/\-\.\,\(\)\:]/g, '').replace(/\s{2,}/g, ' ').trim())
-                .filter(line => line.length > 1);
-
-            const finalAddress = cleanedAddressLines.length > 0 
-                ? cleanedAddressLines.join('\n') 
-                : "ไม่พบข้อมูลชื่อและที่อยู่ (กดปุ่มแก้ไขเพื่อระบุเพิ่มเติม)";
-
-            return {
-                displayCode,
-                address: finalAddress
-            };
-        }
-
-        async function addNewParcelToDB(displayCode, address) {
-            if (!db || !currentUser) return;
-            const parcelsColRef = collection(db, 'artifacts', appId, 'public', 'data', 'dhl_parcels');
-            await addDoc(parcelsColRef, {
-                displayCode: displayCode,
-                address: address,
-                checked: false,
-                createdAt: Date.now()
-            });
-        }
-
-        window.toggleParcelCheck = async function(id, isChecked) {
-            if (isDemoMode) {
-                const item = demoParcelsData.find(d => d.id === id);
-                if (item) item.checked = isChecked;
-                renderList();
-                return;
-            }
-
-            if (!db || !currentUser) return;
-            try {
-                const docRef = doc(db, 'artifacts', appId, 'public', 'data', 'dhl_parcels', id);
-                await updateDoc(docRef, { checked: isChecked });
-            } catch (error) {
-                console.error("Update check error:", error);
-                showToast("อัปเดตสถานะไม่สำเร็จ");
-            }
-        };
-
-        window.deleteParcelItem = async function(id) {
-            if (isDemoMode) {
-                demoParcelsData = demoParcelsData.filter(d => d.id !== id);
-                renderList();
-                showToast("ลบรายการตัวอย่างแล้ว");
-                return;
-            }
-
-            if (!db || !currentUser) return;
-            try {
-                const docRef = doc(db, 'artifacts', appId, 'public', 'data', 'dhl_parcels', id);
-                await deleteDoc(docRef);
-                showToast("ลบรายการเรียบร้อยแล้ว");
-            } catch (error) {
-                console.error("Delete error:", error);
-                showToast("ลบรายการไม่สำเร็จ");
-            }
-        };
-
-        window.openEditModal = function(id) {
-            const sourceList = isDemoMode ? demoParcelsData : parcelsData;
-            const item = sourceList.find(d => d.id === id);
-            if (!item) return;
-
-            document.getElementById('edit-item-id').value = item.id;
-            document.getElementById('edit-parcel-code').value = item.displayCode;
-            document.getElementById('edit-address').value = item.address;
-            document.getElementById('edit-modal').classList.remove('hidden');
-        };
-
-        window.closeEditModal = function() {
-            document.getElementById('edit-modal').classList.add('hidden');
-        };
-
-        window.saveEditedItem = async function() {
-            const id = document.getElementById('edit-item-id').value;
-            const newCode = document.getElementById('edit-parcel-code').value.trim();
-            const newAddress = document.getElementById('edit-address').value.trim();
-
-            if (!newCode) {
-                showToast("กรุณาระบุเลขพัสดุ 6 หลัก");
-                return;
-            }
-
-            if (isDemoMode) {
-                const item = demoParcelsData.find(d => d.id === id);
-                if (item) {
-                    item.displayCode = newCode;
-                    item.address = newAddress;
-                }
-                closeEditModal();
-                renderList();
-                showToast("บันทึกการแก้ไขแล้ว");
-                return;
-            }
-
-            if (!db || !currentUser) return;
-            try {
-                const docRef = doc(db, 'artifacts', appId, 'public', 'data', 'dhl_parcels', id);
-                await updateDoc(docRef, {
-                    displayCode: newCode,
-                    address: newAddress
-                });
-                closeEditModal();
-                showToast("อัปเดตข้อมูลเรียบร้อยแล้ว");
-            } catch (error) {
-                console.error("Update item error:", error);
-                showToast("บันทึกการแก้ไขไม่สำเร็จ");
-            }
-        };
-
-        window.executeClearAllData = async function() {
-            closeConfirmClearModal();
-            closeSettingsModal();
-
-            if (isDemoMode) {
-                demoParcelsData = [];
-                renderList();
-                showToast("ล้างข้อมูลตัวอย่างแล้ว");
-                return;
-            }
-
-            if (!db || !currentUser) return;
-            try {
-                showToast("กำลังล้างข้อมูลทั้งหมด...");
-                const parcelsColRef = collection(db, 'artifacts', appId, 'public', 'data', 'dhl_parcels');
-                const snapshot = await getDocs(parcelsColRef);
-                
-                const deletePromises = [];
-                snapshot.forEach((docSnap) => {
-                    deletePromises.push(deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'dhl_parcels', docSnap.id)));
-                });
-
-                await Promise.all(deletePromises);
-                hasUserDismissedDemo = true;
-                showToast("ล้างข้อมูลทั้งหมดเรียบร้อยแล้ว");
-            } catch (error) {
-                console.error("Clear all error:", error);
-                showToast("เกิดข้อผิดพลาดในการล้างข้อมูล");
-            }
-        };
-
-        window.renderList = function() {
-            const listContainer = document.getElementById('parcel-list');
-            const emptyState = document.getElementById('empty-state');
-            const searchInput = document.getElementById('search-input');
-            const clearSearchBtn = document.getElementById('clear-search-btn');
-            const queryText = searchInput.value.trim().toLowerCase();
-
-            if (queryText.length > 0) {
-                clearSearchBtn.classList.remove('hidden');
-            } else {
-                clearSearchBtn.classList.add('hidden');
-            }
-
-            const sourceData = isDemoMode ? demoParcelsData : parcelsData;
-
-            const filteredData = sourceData.filter(item => {
-                const codeMatch = (item.displayCode || '').toLowerCase().includes(queryText);
-                const addrMatch = (item.address || '').toLowerCase().includes(queryText);
-                return codeMatch || addrMatch;
-            });
-
-            document.getElementById('total-count').textContent = sourceData.length;
-            document.getElementById('checked-count').textContent = sourceData.filter(i => i.checked).length;
-
-            if (sourceData.length === 0) {
-                listContainer.innerHTML = '';
-                emptyState.classList.remove('hidden');
-                return;
-            } else {
-                emptyState.classList.add('hidden');
-            }
-
-            if (filteredData.length === 0) {
-                listContainer.innerHTML = `
-                    <div class="bg-white rounded-2xl p-6 text-center text-slate-500 border border-slate-200">
-                        ไม่พบรายการที่ตรงกับคำค้นหา "<strong>${escapeHTML(searchInput.value)}</strong>"
-                    </div>
-                `;
-                return;
-            }
-
-            listContainer.innerHTML = filteredData.map(item => {
-                const parts = (item.displayCode || '').split(' ');
-                const mainDigits = parts[0] || '';
-                const abbrBadge = parts.slice(1).join(' ');
-
-                let badgeHTML = '';
-                if (abbrBadge) {
-                    let badgeColor = 'bg-rose-100 text-rose-800 border-rose-300';
-                    if (abbrBadge === 'RD') badgeColor = 'bg-red-100 text-red-800 border-red-300';
-                    if (abbrBadge === 'CM') badgeColor = 'bg-orange-100 text-orange-800 border-orange-300';
-                    if (abbrBadge === 'UC') badgeColor = 'bg-amber-100 text-amber-800 border-amber-300';
-                    if (abbrBadge === 'BA') badgeColor = 'bg-purple-100 text-purple-800 border-purple-300';
-
-                    badgeHTML = `<span class="ml-2 px-2.5 py-0.5 text-lg font-extrabold rounded-lg border ${badgeColor}">${escapeHTML(abbrBadge)}</span>`;
-                }
-
-                const cardBg = item.checked 
-                    ? 'bg-emerald-50/70 border-emerald-300' 
-                    : 'bg-white border-slate-200';
-
-                const textStyle = item.checked 
-                    ? 'text-slate-500 line-through decoration-emerald-600/50 decoration-2' 
-                    : 'text-slate-900';
-
-                return `
-                    <div class="rounded-2xl p-4 sm:p-5 border-2 shadow-xs transition-all ${cardBg}">
-                        <div class="flex items-center justify-between gap-3 pb-3 border-b border-slate-100">
-                            <label class="flex items-center gap-3.5 cursor-pointer flex-1 select-none">
-                                <input type="checkbox" class="custom-checkbox" 
-                                    ${item.checked ? 'checked' : ''} 
-                                    onchange="toggleParcelCheck('${item.id}', this.checked)">
-                                <div class="flex items-center flex-wrap">
-                                    <span class="text-2xl sm:text-3xl font-extrabold tracking-wider ${textStyle}">
-                                        ${escapeHTML(mainDigits)}
-                                    </span>
-                                    ${badgeHTML}
-                                </div>
-                            </label>
-
-                            <div class="flex items-center gap-1.5">
-                                <button onclick="openEditModal('${item.id}')" class="p-2.5 text-slate-500 hover:text-blue-600 hover:bg-blue-50 active:scale-95 rounded-xl transition-all" title="แก้ไข">
-                                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path>
-                                    </svg>
-                                </button>
-                                <button onclick="deleteParcelItem('${item.id}')" class="p-2.5 text-slate-500 hover:text-red-600 hover:bg-red-50 active:scale-95 rounded-xl transition-all" title="ลบรายการ">
-                                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>
-                                    </svg>
-                                </button>
-                            </div>
-                        </div>
-
-                        <div class="pt-3 text-base sm:text-lg leading-relaxed whitespace-pre-line ${item.checked ? 'text-slate-500' : 'text-slate-700'}">
-                            ${escapeHTML(item.address)}
-                        </div>
-                    </div>
-                `;
-            }).join('');
-        };
-
-        window.clearSearch = function() {
-            document.getElementById('search-input').value = '';
-            renderList();
-        };
-
-        window.openSettingsModal = function() {
-            document.getElementById('settings-modal').classList.remove('hidden');
-        };
-
-        window.closeSettingsModal = function() {
-            document.getElementById('settings-modal').classList.add('hidden');
-        };
-
-        window.openConfirmClearModal = function() {
-            document.getElementById('confirm-clear-modal').classList.remove('hidden');
-        };
-
-        window.closeConfirmClearModal = function() {
-            document.getElementById('confirm-clear-modal').classList.add('hidden');
-        };
-
-        function showToast(message) {
-            const toast = document.getElementById('toast-box');
-            toast.textContent = message;
-            toast.classList.remove('opacity-0');
-            setTimeout(() => {
-                toast.classList.add('opacity-0');
-            }, 3000);
-        }
-
-        function escapeHTML(str) {
-            if (!str) return '';
-            return str.replace(/[&<>'"]/g, tag => ({
-                '&': '&amp;',
-                '<': '&lt;',
-                '>': '&gt;',
-                "'": '&#39;',
-                '"': '&quot;'
-            }[tag]));
-        }
-
-        window.addEventListener('DOMContentLoaded', initApp);
-    </script>
-</body>
-</html>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <title>DHL Parcel OCR & Sync</title>
+
+  <!-- Google Fonts: Sarabun -->
+  <link rel="preconnect" href="https://googleapis.com">
+  <link rel="preconnect" href="https://gstatic.com" crossorigin>
+  <link href="https://googleapis.com" rel="stylesheet">
+
+  <!-- Tesseract.js v5 (OCR Engine) -->
+  <script src="https://jsdelivr.net"></script>
+
+  <style>
+    :root {
+      --bg-main: #F4F6F9;
+      --bg-card: #FFFFFF;
+      --primary: #D40511; /* DHL Red */
+      --primary-hover: #B0040E;
+      --accent-yellow: #FFCC00; /* DHL Yellow */
+      --text-main: #1E293B;
+      --text-muted: #64748B;
+      --border-color: #E2E8F0;
+      --success: #16A34A;
+      --success-bg: #DCFCE7;
+      --warning-bg: #FEF9C3;
+      --warning-border: #FACC15;
+      --warning-text: #854D0E;
+      --danger: #DC2626;
+      --radius: 16px;
+      --shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+    }
+
+    * {
+      box-sizing: border-box;
+      font-family: 'Sarabun', -apple-system, BlinkMacSystemFont, sans-serif;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      margin: 0;
+      padding: 0;
+      background-color: var(--bg-main);
+      color: var(--text-main);
+      font-size: 18px;
+      line-height: 1.5;
+      padding-bottom: 100px;
+    }
+
+    /* ================= LOADING SCREEN (RUNNING BLACK CAT) ================= */
+    #loading-screen {
+      position: fixed;
+      inset: 0;
+      background: var(--bg-main);
+      z-index: 9999;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      transition: opacity 0.3s ease;
+    }
+
+    .cat-runner {
+      width: 110px;
+      height: 70px;
+      position: relative;
+      animation: catBounce 0.45s infinite alternate ease-in-out;
+    }
+
+    @keyframes catBounce {
+      0% { transform: translateY(0px) rotate(-2deg); }
+      100% { transform: translateY(-10px) rotate(2deg); }
+    }
+
+    .cat-leg-front {
+      transform-origin: 75px 45px;
+      animation: legSwing 0.35s infinite alternate ease-in-out;
+    }
+    .cat-leg-back {
+      transform-origin: 30px 45px;
+      animation: legSwingReverse 0.35s infinite alternate ease-in-out;
+    }
+    .cat-tail {
+      transform-origin: 20px 35px;
+      animation: tailWag 0.4s infinite alternate ease-in-out;
+    }
+
+    @keyframes legSwing {
+      0% { transform: rotate(-28deg); }
+      100% { transform: rotate(28deg); }
+    }
+    @keyframes legSwingReverse {
+      0% { transform: rotate(28deg); }
+      100% { transform: rotate(-28deg); }
+    }
+    @keyframes tailWag {
+      0% { transform: rotate(-15deg); }
+      100% { transform: rotate(20deg); }
+    }
+
+    .ground-line {
+      width: 140px;
+      height: 4px;
+      background: #CBD5E1;
+      border-radius: 4px;
+      margin-top: 6px;
+      overflow: hidden;
+      position: relative;
+    }
+    .ground-line::after {
+      content: "";
+      position: absolute;
+      width: 40px;
+      height: 100%;
+      background: var(--primary);
+      animation: groundMove 0.6s infinite linear;
+    }
+    @keyframes groundMove {
+      0% { left: 140px; }
+      100% { left: -40px; }
+    }
+
+    .loading-text {
+      margin-top: 16px;
+      font-size: 20px;
+      font-weight: 600;
+      color: var(--text-main);
+    }
+
+    /* ================= HEADER & DEMO BANNER ================= */
+    header {
+      background: var(--bg-card);
+      padding: 16px 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid var(--border-color);
+      position: sticky;
+      top: 0;
+      z-index: 100;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .brand-badge {
+      background: var(--accent-yellow);
+      color: var(--primary);
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 8px;
+      font-size: 18px;
+      letter-spacing: 0.5px;
+    }
+
+    .brand-title {
+      font-size: 20px;
+      font-weight: 700;
+      margin: 0;
+    }
+
+    .icon-btn {
+      background: var(--bg-main);
+      border: 1px solid var(--border-color);
+      border-radius: 12px;
+      width: 44px;
+      height: 44px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 22px;
+      cursor: pointer;
+      color: var(--text-main);
+    }
+
+    #demo-banner {
+      background: var(--warning-bg);
+      border-bottom: 2px solid var(--warning-border);
+      padding: 16px 20px;
+      text-align: center;
+      display: none;
+    }
+
+    #demo-banner p {
+      margin: 0 0 12px 0;
+      color: var(--warning-text);
+      font-weight: 700;
+      font-size: 19px;
+    }
+
+    .btn-start-real {
+      background: var(--primary);
+      color: #FFF;
+      border: none;
+      border-radius: 12px;
+      padding: 14px 24px;
+      font-size: 20px;
+      font-weight: 700;
+      width: 100%;
+      max-width: 400px;
+      cursor: pointer;
+      box-shadow: 0 4px 10px rgba(212, 5, 17, 0.25);
+    }
+    .btn-start-real:active {
+      transform: scale(0.98);
+    }
+
+    /* ================= MAIN CONTAINER ================= */
+    .container {
+      max-width: 640px;
+      margin: 0 auto;
+      padding: 16px;
+    }
+
+    /* Upload Section */
+    .upload-card {
+      background: var(--bg-card);
+      border-radius: var(--radius);
+      padding: 20px;
+      box-shadow: var(--shadow);
+      margin-bottom: 16px;
+      text-align: center;
+      border: 2px dashed #CBD5E1;
+    }
+
+    .btn-upload {
+      background: var(--primary);
+      color: #FFFFFF;
+      border: none;
+      border-radius: 14px;
+      padding: 16px 20px;
+      font-size: 20px;
+      font-weight: 700;
+      width: 100%;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      box-shadow: 0 4px 12px rgba(212, 5, 17, 0.2);
+    }
+
+    .btn-upload:active {
+      background: var(--primary-hover);
+      transform: scale(0.99);
+    }
+
+    .upload-hint {
+      font-size: 15px;
+      color: var(--text-muted);
+      margin-top: 10px;
+      margin-bottom: 0;
+    }
+
+    /* OCR Progress */
+    #ocr-progress-box {
+      display: none;
+      background: #EFF6FF;
+      border: 1px solid #BFDBFE;
+      border-radius: 12px;
+      padding: 14px;
+      margin-top: 14px;
+      text-align: left;
+    }
+    .progress-bar-bg {
+      width: 100%;
+      height: 10px;
+      background: #DBEAFE;
+      border-radius: 99px;
+      overflow: hidden;
+      margin-top: 8px;
+    }
+    .progress-bar-fill {
+      height: 100%;
+      width: 0%;
+      background: #2563EB;
+      transition: width 0.2s ease;
+    }
+
+    /* Search & Summary Bar */
+    .controls-row {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .search-wrapper {
+      position: relative;
+      flex: 1;
+    }
+
+    .search-input {
+      width: 100%;
+      padding: 14px 42px 14px 16px;
+      font-size: 18px;
+      border: 1px solid var(--border-color);
+      border-radius: 14px;
+      background: var(--bg-card);
+      color: var(--text-main);
+      outline: none;
+    }
+    .search-input:focus {
+      border-color: var(--primary);
+    }
+
+    .clear-search {
+      position: absolute;
+      right: 12px;
+      top: 50%;
+      transform: translateY(-50%);
+      background: #E2E8F0;
+      border: none;
+      border-radius: 50%;
+      width: 26px;
+      height: 26px;
+      font-size: 14px;
+      cursor: pointer;
+      display: none;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .stats-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+      padding: 0 4px;
+      font-size: 16px;
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+
+    /* Parcel List Items */
+    .parcel-list {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .parcel-item {
+      background: var(--bg-card);
+      border-radius: var(--radius);
+      padding: 16px;
+      box-shadow: var(--shadow);
+      border: 2px solid transparent;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      transition: all 0.2s ease;
+    }
+
+    .parcel-item.checked {
+      background: #F8FAFC;
+      border-color: var(--success-bg);
+    }
+
+    .parcel-left {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      flex: 1;
+      min-width: 0;
+    }
+
+    /* Custom Large Checkbox */
+    .custom-checkbox {
+      width: 34px;
+      height: 34px;
+      min-width: 34px;
+      border-radius: 10px;
+      border: 2.5px solid #94A3B8;
+      background: #FFF;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .parcel-item.checked .custom-checkbox {
+      background: var(--success);
+      border-color: var(--success);
+    }
+
+    .custom-checkbox svg {
+      width: 22px;
+      height: 22px;
+      stroke: #FFFFFF;
+      stroke-width: 3.5;
+      fill: none;
+      display: none;
+    }
+
+    .parcel-item.checked .custom-checkbox svg {
+      display: block;
+    }
+
+    .parcel-info {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+
+    .parcel-code {
+      font-size: 24px;
+      font-weight: 700;
+      color: var(--text-main);
+      letter-spacing: 0.5px;
+      word-break: break-word;
+    }
+
+    .parcel-item.checked .parcel-code {
+      color: var(--success);
+      text-decoration: line-through;
+      text-decoration-thickness: 2px;
+    }
+
+    .reason-badge {
+      display: inline-block;
+      background: #FEE2E2;
