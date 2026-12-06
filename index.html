@@ -5,19 +5,18 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>ระบบตรวจเช็กพัสดุ DHL (OCR & Real-time)</title>
     <!-- Tailwind CSS -->
-    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://tailwindcss.com"></script>
     <!-- Tesseract.js สำหรับอ่านข้อความจากรูปภาพ (OCR) -->
-    <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
-    <!-- Google Fonts: Noto Sans Thai และ Prompt รองรับทั้ง iOS และ Android -->
+    <script src="https://jsdelivr.net"></script>
+    <!-- Google Fonts: Sarabun -->
     <link rel="preconnect" href="https://googleapis.com">
-<link rel="preconnect" href="https://gstatic.com" crossorigin>
-<link href="https://googleapis.com" rel="stylesheet">
+    <link rel="preconnect" href="https://gstatic.com" crossorigin>
+    <link href="https://googleapis.com" rel="stylesheet">
 
-    
     <style>
-        html, body, input, textarea, button, select * {
-  font-family: 'Sarabun', sans-serif !important;
-}
+        * {
+            font-family: 'Sarabun', sans-serif !important;
+        }
 
         body {
             background-color: #f4f6f9;
@@ -62,7 +61,7 @@
             flex-shrink: 0;
         }
         .custom-checkbox:checked {
-            background-color: #16a34a; /* สีเขียวชัดเจน */
+            background-color: #16a34a;
             border-color: #16a34a;
         }
         .custom-checkbox:checked::after {
@@ -93,32 +92,21 @@
     <!-- ==================== 1. หน้าจอโหลดข้อมูล (แอนิเมชันแมวดำวิ่ง) ==================== -->
     <div id="loading-screen" class="fixed inset-0 bg-slate-50 z-50 flex flex-col items-center justify-center p-6 transition-opacity duration-300">
         <div class="relative w-36 h-36 flex flex-col items-center justify-center">
-            <!-- SVG แมวดำกำลังวิ่ง -->
-            <svg class="w-28 h-28 animate-cat-run" viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg">
-                <!-- หางแมว -->
+            <svg class="w-28 h-28 animate-cat-run" viewBox="0 0 120 120" fill="none" xmlns="http://w3.org">
                 <path d="M22 68C10 60 8 42 18 35" stroke="#1e293b" stroke-width="7" stroke-linecap="round"/>
-                <!-- ลำตัว -->
                 <ellipse cx="55" cy="68" rx="28" ry="16" fill="#1e293b"/>
-                <!-- ขาหลัง -->
                 <path d="M35 78L22 95" stroke="#1e293b" stroke-width="7" stroke-linecap="round"/>
                 <path d="M45 80L38 98" stroke="#1e293b" stroke-width="7" stroke-linecap="round"/>
-                <!-- ขาหน้า -->
                 <path d="M72 78L88 94" stroke="#1e293b" stroke-width="7" stroke-linecap="round"/>
                 <path d="M78 74L96 86" stroke="#1e293b" stroke-width="7" stroke-linecap="round"/>
-                <!-- หัวแมว -->
                 <circle cx="84" cy="48" r="17" fill="#1e293b"/>
-                <!-- หูซ้าย-ขวา -->
                 <path d="M71 36L73 20L83 32Z" fill="#1e293b"/>
                 <path d="M86 32L96 20L98 36Z" fill="#1e293b"/>
-                <!-- ตาแมวสีเหลืองสดใส -->
                 <circle cx="91" cy="46" r="3" fill="#facc15"/>
                 <circle cx="92" cy="46" r="1.2" fill="#000"/>
-                <!-- จมูกชมพู -->
                 <circle cx="99" cy="50" r="2" fill="#f472b6"/>
-                <!-- หนวด -->
                 <path d="M96 53L108 51M96 55L107 57" stroke="#64748b" stroke-width="1.5" stroke-linecap="round"/>
             </svg>
-            <!-- เส้นพื้นถนนวิ่งผ่าน -->
             <svg class="w-32 h-4 -mt-2" viewBox="0 0 120 10">
                 <line x1="0" y1="5" x2="120" y2="5" stroke="#94a3b8" stroke-width="3" stroke-linecap="round" class="animate-road"/>
             </svg>
@@ -156,7 +144,6 @@
                 </div>
             </div>
             
-            <!-- ปุ่มเปิดหน้าตั้งค่า -->
             <button onclick="openSettingsModal()" class="p-3 bg-slate-100 hover:bg-slate-200 active:scale-95 text-slate-700 rounded-xl transition-all" aria-label="ตั้งค่า">
                 <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"></path>
@@ -169,7 +156,7 @@
     <!-- ==================== 4. เนื้อหาหลัก (Main Content) ==================== -->
     <main class="flex-1 max-w-2xl w-full mx-auto px-4 pt-5 space-y-5">
 
-        <!-- ปุ่มอัปโหลดรูปภาพขนาดใหญ่ (รองรับหลายรูป + ถ่ายรูปบน iPhone/Android) -->
+        <!-- ปุ่มอัปโหลดรูปภาพขนาดใหญ่ -->
         <div class="bg-white p-4 rounded-2xl shadow-xs border border-slate-200">
             <label for="image-upload" class="flex flex-col items-center justify-center w-full py-5 px-4 bg-blue-50 hover:bg-blue-100/80 active:bg-blue-100 border-2 border-dashed border-blue-400 rounded-xl cursor-pointer transition-all">
                 <div class="bg-blue-600 text-white p-3 rounded-full shadow-sm mb-2">
@@ -179,7 +166,7 @@
                     </svg>
                 </div>
                 <span class="text-lg font-bold text-blue-900">เลือกรูปภาพ / ถ่ายรูปใบปะหน้า</span>
-                <span class="text-sm text-blue-700 mt-0.5 text-center">เลือกได้หลายรูปพร้อมกัน ระบบจะดึงรหัส 6 หลักท้ายให้อัตโนมัติ</span>
+                <span class="text-sm text-blue-700 mt-0.5 text-center">เลือกได้หลายรูปพร้อมกัน ระบบจะดึงรหัส 5 หลักท้ายให้อัตโนมัติ</span>
             </label>
             <input id="image-upload" type="file" accept="image/*" multiple class="hidden" onchange="handleImageUpload(event)">
             
@@ -190,6 +177,7 @@
                     <span id="ocr-percent" class="text-blue-600 font-bold">0%</span>
                 </div>
                 <div class="w-full bg-slate-200 rounded-full h-3 overflow-hidden">
+
                     <div id="ocr-progress-bar" class="bg-blue-600 h-3 rounded-full transition-all duration-300" style="width: 0%"></div>
                 </div>
             </div>
